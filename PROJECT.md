@@ -76,7 +76,7 @@ Custom elements, infinite panning and zooming, drag & drop, resize, rotation, se
 **Build a purpose-designed, in-house canvas engine**, isolated behind a small interface (`CanvasEngine`), because:
 
 1. tldraw's license blocks production use without a key (unacceptable for a product expected to be shipped freely).
-2. Excalidraw's MIT license is acceptable, but its feature gaps (grouping, configurable connector endpoints, MINDOM-specific custom element types, three shared-data appearance modes, presentation navigation) make it a poor base without a large, risky adapter.
+2. Excalidraw's MIT license is acceptable, but its feature gaps (grouping, configurable connector endpoints, MINERVA-specific custom element types, three shared-data appearance modes, presentation navigation) make it a poor base without a large, risky adapter.
 3. MINERVA's requirements (rotation of arbitrary nodes, groups moving together, appearance modes that only change presentation, presentation mode navigation) demand first-class engine semantics that no MIT candidate provides.
 
 Trade-off: we accept development cost of the engine now to avoid license/adapter risk later. The engine is kept modular and replaceable (interface + adapters), so it can be swapped for Excalidraw/React Flow later if licensing constraints change.
