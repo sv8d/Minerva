@@ -1,6 +1,6 @@
 # MINERVA — Project Documentation
 
-> Status: **Phase 0 complete** (architecture & planning)
+> Status: **Phase 1 complete** (application foundation)
 > Last updated: 2026-12-14
 
 ---
@@ -277,19 +277,53 @@ Notes:
 
 ---
 
-## 10. Current milestone
+## 10. Implemented functionality (Phase 1)
 
-**Phase 0 — complete.** Repository inspected (empty), architecture designed, engine licensing evaluated, data model specified, milestones defined. Awaiting architectural review before Phase 1.
+### Application foundation
+- **Tauri 2 application**: Rust backend (`src-tauri/`) with `build.rs` + `tauri-build`, config `tauri.conf.json` (identifier `com.minerva`), placeholder app icon (`icons/icon.ico`).
+- **Frontend**: React 19 + TypeScript (strict) + Vite 6 + Tailwind CSS 4 (via `@tailwindcss/vite`), npm workspaces (`apps/web`, root scripts incl. `npm run tauri`).
+- **Design system seed**: MINERVA design tokens in `apps/web/src/index.css` (warm neutral canvas, ink, accent terracotta, refined typography); minimal UI primitives built with Tailwind.
+- **IPC**: Tauri commands (`invoke`) + serde DTOs with camelCase fields mirroring TS types in `apps/web/src/lib/api.ts`.
 
-## 11. Known limitations
+### Workspace dashboard
+- Create / rename / set description / duplicate / archive / unarchive / delete (with confirmation dialog) projects.
+- Favorite (star) toggle, search by name and description, creation and modification dates.
+- Project card grid; opening a project navigates to the project workspace.
 
-- No code implemented yet (Phase 0 only).
-- Custom canvas engine design is not yet validated by profiling; DOM/SVG rendering may be replaced by Canvas2D/WebGL later if profiling requires.
-- Cross-language type sync (TS ↔ Rust) is manual for now.
-- Supabase sync strategy designed but not implemented (Phase 6).
+### Project workspace (basic)
+- Back navigation to dashboard.
+- Create and list boards per project; no canvas yet (deliberately deferred to Phase 2).
 
-## 12. Next steps
+### Persistence & data
+- SQLite through sqlx with compile-time embedded migration `001_init.sql` (tables: `projects`, `boards`).
+- DB file: `%APPDATA%\com.minerva\minerva.db` (auto-created via `create_if_missing(true)`).
+- `ON DELETE CASCADE` for boards; project duplication also copies boards.
+- Validated inputs (non-empty name), parameterized queries, typed DTOs.
 
-1. Architectural review of this plan (canvas engine decision in particular).
-2. Phase 1: scaffold repo (git init, npm workspaces, Tauri 2 app, design system, dashboard, SQLite migrations).
-3. Update this document after each milestone.
+### Verification performed
+- `npm run build --workspace apps/web` — TypeScript strict check + Vite production build passed.
+- `cargo build` / `cargo test` in `src-tauri` — 3 unit tests passed (DTO camelCase serialization, migration schema creation, duplication semantics).
+- Launched `target/debug/minerva.exe` — app starts and stays running (no panic); DB file created. GUI interaction testing in this environment was not possible; interactions are wired through IPC and typechecked.
+
+---
+
+## 11. Current milestone
+
+**Phase 1 — complete.** Application foundation, design system seed, workspace dashboard, project/board shell, SQLite persistence, migrations, IPC, tests. Phase 0 was approved by the user before starting.
+
+## 12. Known limitations
+
+- No canvas yet — no infinite canvas, elements, pan/zoom, appearances, or presentation mode (Phase 2).
+- No AI provider integration, identity area, product brief, development blueprint, or export (Phases 3–5).
+- No image/asset storage, library, or cloud sync (Phases 2–6).
+- TS ↔ Rust domain types are mirrored manually (no codegen yet).
+- Placeholder app icon used for the Windows resource (a proper MINERVA icon should be designed before release).
+- `postcss.config.js` is present as a workaround for a Vite CSS config-resolution issue in this environment.
+- No logging framework yet; a single startup `eprintln!` reports the DB path.
+
+## 13. Next steps
+
+1. **Phase 2 — Canvas engine**: implement the purpose-designed infinite canvas core behind a `CanvasEngine` interface (pan/zoom, selection, drag/resize/rotate, grouping, connectors, undo/redo, clipboard), the element types, autosave through Rust, and the three shared-data appearances (Studio / Canvas / Board).
+2. Add persistence commands for boards/elements (`board_save`, `element_save`, element batch upsert/debounced writes).
+3. Replace the placeholder icon with a designed MINERVA app icon.
+4. Update this document after each milestone.

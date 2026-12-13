@@ -1,0 +1,21 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "identifier": "com.minerva",
+  "productName": "MINERVA",
+  "version": "0.1.0",
+  "build": {
+    "beforeDevCommand": "npm run dev --workspace apps/web",
+    "devUrl": "http://localhost:5173",
+    "beforeBuildCommand": "npm run build --workspace apps/web",
+    "frontendDist": "../apps/web/dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "MINERVA",
+        "width": 1280,
+        "height": 800
+      }
+    ]
+  }
+}
