@@ -1,0 +1,295 @@
+# MINERVA — Project Documentation
+
+> Status: **Phase 0 complete** (architecture & planning)
+> Last updated: 2026-12-14
+
+---
+
+## 1. Product overview
+
+**MINERVA** is a visual-first creative planning workspace for developers.
+Product philosophy: *"Collect freely. Explore creatively. Turn ideas into reality."*
+
+MINERVA bridges inspiration and implementation:
+
+- **Collect** visual references (images, screenshots, photos, UI references, web links), sticky notes, text, colors, shapes and connectors on an infinite canvas.
+- **Explore** ideas through three canvas appearances (Studio / Canvas / Board) that share identical underlying board data.
+- **Turn ideas into reality** via the AI Creative Director, project identity, product brief and development blueprint.
+
+MINERVA is a desktop-first application (Tauri 2, target OS: Windows) with a React/TypeScript/Vite frontend that can later run in the browser. Local-first: no account required for basic use.
+
+---
+
+## 2. Architecture (Phase 0 decisions)
+
+### 2.1 High-level stack
+
+| Layer | Technology | Rationale |
+| --- | --- | --- |
+| Desktop shell | Tauri 2 (Rust backend) | Native window, filesystem access, IPC, system integration. Target: Windows (WebView2). |
+| Frontend | React 19 + TypeScript (strict) + Vite | UI, canvas interaction model, design system. |
+| Styling | Tailwind CSS + shadcn/ui-style primitives (custom MINERVA design system on top) | Progressive disclosure, refined typography. |
+| State | Zustand (frontend/UI state) + TanStack Query-style async (AI, storage) | Small, no boilerplate. |
+| Backend language | Rust (idiomatic) | Native ops, persistence, background processing. |
+| Database | SQLite via `sqlx` (queries) + `sqlx::migrate` (schema migrations) | Local-first, embedded, zero-config. |
+| AI | Provider-agnostic abstraction (OpenAI-compatible + Anthropic-compatible endpoints, structured outputs via JSON schema) | No hardcoding; keys stored in OS keychain via Tauri secure store, never in frontend source. |
+| Validation | Zod (frontend), `serde` + `validator` on Rust types | Contract between frontend and backend. |
+
+### 2.2 Frontend / Rust communication
+
+- **Commands (Rust → frontend):** `invoke('project_create', { name })`, `invoke('board_save', ...)`, etc.
+- **Events:** Rust emits `projects:changed`, `board:saved:<boardId>`; frontend listens via `listen`.
+- All domain data crosses the boundary as **validated, versioned JSON**. Frontend owns Zod schemas; Rust owns serde structs. Values crossing are the same shared TypeScript types mirrored in Rust (see `packages/shared` or `crates/minerva-core`).
+- Async work (AI, image processing) is spawned as Tauri async commands (`#[tauri::command]` async fns) or via Tokio tasks; never on the UI thread.
+
+### 2.3 Shared business logic
+
+- Domain types, zod schemas, context-preparation logic, palette utilities → shared TS package (`@minerva/shared`) and Rust crate (`minerva-core`) kept in sync manually during Phase 0/1 (documented duplication decision; revisit when codegen is introduced).
+- Persistence logic stays in Rust; frontend never writes to SQLite directly.
+
+### 2.4 Platform split (browser later)
+
+- Desktop persistence: SQLite via Rust (Tauri).
+- Browser persistence: IndexedDB adapter in the frontend, selected by a storage interface (`IStorageAdapter`). Same TS domain API on both.
+- File access: Tauri filesystem capability on desktop; browser `File`/`Blob` APIs on web.
+- All platform differences behind interfaces (`IFileSystem`, `IStorage`).
+
+---
+
+## 3. Canvas engine evaluation and decision
+
+### 3.1 Requirements (from the product spec)
+
+Custom elements, infinite panning and zooming, drag & drop, resize, rotation, selection & multi-selection, grouping, connectors, image support, custom rendering, serialization/persistence, undo/redo, clipboard, duplicate, delete, context menus, keyboard shortcuts, three shared-data appearances (Studio / Canvas / Board), optional presentation mode.
+
+### 3.2 Candidate engines
+
+| Engine | License | Infinite pan/zoom | Drag/resize | Rotation | Multi-select | Grouping | Connectors w/ endpoints | Image support | Custom rendering | Serialization | Verdict |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| **tldraw** | Custom "tldraw license": source-available, **not** open source. Production requires a license key (100-day trial, paid commercial, or hobby w/ watermark). | ✅ | ✅ | ✅ (selection rotation handle) | ✅ | partial | partial | ✅ | custom shapes via ShapeUtil | scene JSON | **Rejected** — cannot ship MINERVA without per-project license negotiation; minor-version breakage. |
+| **Excalidraw** (`@excalidraw/excalidraw`) | **MIT** | ✅ | ✅ | ✅ (rotate handle for selected shapes) | ✅ | partial | lines/arrows exist; endpoint config minimal | ✅ (upload/paste) | limited (custom element rendering is an open feature request, issue #4957) | scene JSON | **Rejected as sole engine** — MIT is fine, but native grouping, configurable connector endpoints, MINERVA-specific custom element types (image cards, sticky notes, color swatches, web references), and the three shared-data appearances are not provided out of the box; would need heavy adapter layer. |
+| **React Flow (@xyflow/react)** | MIT | ✅ | ✅ (nodes) | ❌ (no rotation) | ✅ | manual | manual | ✅ | ✅ (custom nodes) | custom (JSON) | Rejected — lacks rotation and grouping primitives. |
+| **Custom in-house engine** | — | ✅ (built) | ✅ (built) | ✅ (built) | ✅ (built) | ✅ (built) | ✅ (built) | ✅ (built) | ✅ (built) | ✅ (built) | **Recommended** — full control of MINERVA semantics; no license risk; engine isolated behind a `CanvasEngine` interface for future replacement. |
+
+### 3.3 Decision
+
+**Build a purpose-designed, in-house canvas engine**, isolated behind a small interface (`CanvasEngine`), because:
+
+1. tldraw's license blocks production use without a key (unacceptable for a product expected to be shipped freely).
+2. Excalidraw's MIT license is acceptable, but its feature gaps (grouping, configurable connector endpoints, MINDOM-specific custom element types, three shared-data appearance modes, presentation navigation) make it a poor base without a large, risky adapter.
+3. MINERVA's requirements (rotation of arbitrary nodes, groups moving together, appearance modes that only change presentation, presentation mode navigation) demand first-class engine semantics that no MIT candidate provides.
+
+Trade-off: we accept development cost of the engine now to avoid license/adapter risk later. The engine is kept modular and replaceable (interface + adapters), so it can be swapped for Excalidraw/React Flow later if licensing constraints change.
+
+### 3.4 Engine design principles
+
+- Coordinate system: world coordinates (infinite), viewport transform (pan/zoom) kept in engine state; screen = world × viewport.
+- Element model (shared by all appearances): `type, id, x, y, w, h, rotation (deg), opacity, text, color, url, parent (group id | null), z (layer order)`.
+- Rendering: DOM/SVG-based rendering layer with React components for element visuals (fast iteration, easy styling per appearance mode). A Canvas2D/WebGL path may replace DOM rendering later if profiling requires it.
+- Interactions: pointer events; transient interaction state in memory; persisted changes debounced.
+- Undo/redo: command stack (snapshots or inverse commands), flushed on discrete commits.
+
+---
+
+## 4. Proposed folder structure (Phase 1 baseline)
+
+```
+minerva/
+├── PROJECT.md
+├── package.json                 # npm workspaces root
+├── pnpm-workspace.yaml          # or "workspaces" in package.json
+├── tsconfig.base.json
+├── apps/
+│   └── web/                     # React + TS + Vite frontend
+│       ├── src/
+│       │   ├── main.tsx
+│       │   ├── App.tsx
+│       │   ├── features/
+│       │   │   ├── dashboard/     # workspace dashboard (projects CRUD, search, favorites)
+│       │   │   ├── project/       # project workspace shell
+│       │   │   ├── canvas/        # canvas engine, elements, appearances, selection, export
+│       │   │   ├── ai/           # AI Creative Director (provider abstraction, suggestions)
+│       │   │   ├── identity/     # project identity & branding
+│       │   │   ├── docs/         # product brief, development blueprint
+│       │   │   └── library/      # inspiration & asset library
+│       │   ├── state/           # Zustand stores
+│       │   ├── canvas-engine/   # custom infinite canvas engine (core interactions)
+│       │   ├── design-system/   # MINERVA design tokens + UI primitives
+│       │   ├── lib/            # shared TS utils, types
+│       └── index.html
+├── crates/
+│   ├── minerva-core/            # domain models, serde types, zod-mirror schemas, context prep
+│   ├── minerva-storage/         # SQLite access, migrations
+│   ├── minerva-ai/              # provider abstraction, prompt building, structured outputs
+│   └── minerva-tauri/          # Tauri commands, events, permissions, app setup
+├── src-tauri/                  # Tauri 2 app shell (or the tauri crate lives here)
+│   ├── migrations/             # SQL migrations (sqlx)
+│   └── capabilities/           # Tauri permission files
+└── docs/                       # architecture decision records (ADRs)
+```
+
+Recommended concrete layout (Tauri 2 default):
+
+```
+minerva/
+├── apps/web/                  # React frontend (Vite)
+├── src-tauri/                 # Rust backend (Tauri 2)
+├── shared/                    # TypeScript shared domain types + Zod schemas
+└── packages/                  # optional shared packages (design system, canvas engine)
+```
+
+`shared/` is the single source of truth for domain types in TS; Rust mirrors them (serde). Cross-language drift is mitigated by tests.
+
+---
+
+## 5. Database design (SQLite, sqlx migrations)
+
+Migrations in `src-tauri/migrations`. Tables (initial):
+
+```sql
+projects (
+  id TEXT PRIMARY KEY,           -- uuid
+  name TEXT NOT NULL,
+  description TEXT,
+  archived INTEGER NOT NULL DEFAULT 0,
+  favorite INTEGER NOT NULL DEFAULT 0,
+  cover TEXT,                   -- asset id or path
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+boards (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+elements (   -- one row per canvas element; `data` holds type-specific fields
+  id TEXT PRIMARY KEY,
+  board_id TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+  type TEXT NOT NULL,          -- image | note | text | swatch | link | shape | connector | frame
+  x REAL NOT NULL, y REAL NOT NULL,
+  w REAL NOT NULL, h REAL NOT NULL,
+  rotation REAL NOT NULL DEFAULT 0,
+  opacity REAL NOT NULL DEFAULT 1,
+  parent_id TEXT REFERENCES elements(id),   -- group/frame parent
+  z INTEGER NOT NULL DEFAULT 0,
+  data TEXT NOT NULL,         -- JSON (type-specific payload: url, text, color, caption, annotation, endpoints...)
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+assets (      -- image/file blobs are stored on disk (or blob store), metadata here
+  id TEXT PRIMARY KEY,
+  project_id TEXT,           -- nullable: assets can be board-scoped or global
+  path TEXT NOT NULL,       -- absolute or project-relative path
+  mime TEXT,
+  width INTEGER, height INTEGER,
+  created_at INTEGER NOT NULL
+);
+
+project_identity (   -- key/value pairs for product name, tagline, description, palette, typography, etc.
+  project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+  kv TEXT NOT NULL   -- JSON object
+);
+
+docs (        -- product brief / development blueprint documents
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,  -- brief | blueprint
+  title TEXT NOT NULL,
+  content TEXT NOT NULL,  -- Markdown
+  updated_at INTEGER NOT NULL
+);
+
+ai_suggestions (  -- every AI suggestion is persisted with status: pending | accepted | rejected | modified
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,   -- palette | naming | typography | uix | ideation | direction | analysis
+  payload TEXT NOT NULL, -- JSON
+  status TEXT NOT NULL DEFAULT 'pending',
+  created_at INTEGER NOT NULL
+);
+
+accepted_decisions (  -- user-approved decisions become persistent project context
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  payload TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+```
+
+Notes:
+
+- Element-specific payloads live in `data` JSON (avoids N tables); queries filter by `type`, `board_id`, `parent_id`.
+- Image blobs: stored via Tauri filesystem API into a local assets directory (e.g. `{appData}/minerva/assets`); DB stores metadata only. No large binaries in element JSON.
+- Indexes: `elements(board_id)`, `elements(parent_id)`, `elements(type)`.
+- Later: sync metadata table (Supabase) with a version/row-hash column for conflict detection; do not overwrite whole boards.
+
+---
+
+## 6. Milestone plan (incremental, per product spec)
+
+- **M0 — Phase 0 (this doc).** Repository inspection, architecture, engine evaluation, data model, milestone plan.
+- **M1 — Phase 1: Application foundation.** Tauri 2 shell (Rust), React+Vite+TS strict, Tailwind design system, workspace dashboard (create/rename/duplicate/archive/delete/search/favorite, description, thumbnail), project workspace shell, SQLite persistence + migrations, basic navigation. Checkpoint: `PROJECT.md` updated.
+- **M2 — Phase 2: Canvas engine.** Custom infinite canvas core (pan/zoom, wheel/trackpad, zoom-to-fit/selection, drag/drop, resize, rotate, multi-select, grouping, layer order, undo/redo, clipboard/copy-paste/duplicate/delete, context menu, keyboard shortcuts, autosave/debounced persistence). Elements: image cards, sticky notes, text blocks, color swatches, web references, shapes, connectors, frames. Three appearances (Studio corkboard style, Canvas clean with dot grid, Board distraction-free) sharing identical data; appearance switching never mutates content.
+- **M3 — Phase 3: Canvas refinement.** Contextual property panel (dimensions, rotation, opacity, color, layer position, annotation), keyboard shortcut map, minimap, focus mode, presentation mode (hide chrome/handles, navigate frames/areas, optional project title, exit anytime), layer management, image annotations, export (PNG, PDF, selected area, full board, Markdown).
+- **M4 — Phase 4: AI Creative Director.** Provider abstraction (structured outputs, error/rate-limit/loading/cancel handling, key storage), project context engine (collects projects, elements, annotations, colors, links, groups, accepted decisions; no AI call on every move), explicit "Analyze Board", palette generation (hex, names, rationale, contrast), naming & branding suggestions, typography recommendations, UI/UX direction, ideation, multiple creative directions (compare/combine/save/select), suggestion management (accept/reject/modify/save/add-to-board/alternative) with persistent accepted decisions.
+- **M5 — Phase 5: Documentation outputs.** Project identity area (name, tagline, description, personality, palette, typography, logo refs, visual direction), editable product brief (14 sections, per-section regeneration), development blueprint (overview, functional/non-functional requirements, feature breakdown, user stories, flows, UI/UX guidance, design system, data models, architecture, stack, API, security, milestones, acceptance criteria), export as Markdown and PDF.
+- **M6 — Phase 6: Cloud & advanced.** Optional Supabase (auth, cloud backup, asset storage, cross-device sync) with offline edits, conflict detection (row hashes/versions), retry; browser compatibility (IndexedDB adapter); browser extension deliberately deferred.
+
+---
+
+## 7. Performance considerations (baseline requirements)
+
+- UI thread: only React rendering and pointer handling; no DB writes during pointer movement. DB writes debounced (e.g. 500 ms) + flush on discrete commits.
+- Canvas: DOM/SVG rendering for MVP (easier theming per appearance); switch to Canvas2D/WebGL only after profiling large boards.
+- Images: load via object URLs; cache decoded images; lazy-render offscreen; background processing (resize/compress) in Rust/Tokio tasks.
+- Large boards: keep element count and query patterns indexed; avoid re-rendering all elements on every selection change (memoize element views; only selected/transformed elements re-render).
+- Rust: use parameterized queries; batched inserts for element saves.
+
+---
+
+## 8. Technical risks & mitigations
+
+| Risk | Mitigation |
+| --- | --- |
+| tldraw license blocks production | Evaluated; rejected. Custom engine chosen. |
+| Excalidraw feature gaps (grouping, custom elements, connector endpoints) | Evaluated; rejected as sole engine; gaps documented as motivation for custom engine. |
+| Rotation drift / interaction bugs (common in canvas engines) | Use rotation around a fixed anchor (selection center); add tests for geometry math. |
+| Cross-language type drift (TS ↔ Rust) | Keep domain types small & versioned; add contract tests in Phase 1. |
+| AI provider schema drift / bad structured output | Provider abstraction with JSON-schema prompt; validate with Zod; retry with backoff; store raw payload for debugging. |
+| Sync conflicts (future Supabase) | Version rows (updated_at/hash); last-writer-wins with merge for content-addressed assets; document strategy before Phase 6. |
+| Windows/WebView2 quirks | Target WebView2; test pointer/trackpad behavior; keep web fallback possible. |
+
+---
+
+## 9. Important decisions (summary)
+
+1. **Custom in-house canvas engine** (interface `CanvasEngine`), because tldraw's license is unacceptable and Excalidraw/React Flow lack required semantics (rotation of arbitrary nodes, grouping, connector endpoints, three shared-data appearance modes).
+2. **Tauri 2 + Rust + SQLite (sqlx)** for desktop persistence; IndexedDB adapter later for browser.
+3. **Excalidraw and other MIT engines are recorded here for provenance** (decision record in `docs/adr/`).
+4. **AI is provider-agnostic**, never called implicitly; explicit "Analyze Board" and meaningful-change triggers only.
+5. **AI never modifies the board silently**; every suggestion requires explicit accept/reject/modify.
+
+---
+
+## 10. Current milestone
+
+**Phase 0 — complete.** Repository inspected (empty), architecture designed, engine licensing evaluated, data model specified, milestones defined. Awaiting architectural review before Phase 1.
+
+## 11. Known limitations
+
+- No code implemented yet (Phase 0 only).
+- Custom canvas engine design is not yet validated by profiling; DOM/SVG rendering may be replaced by Canvas2D/WebGL later if profiling requires.
+- Cross-language type sync (TS ↔ Rust) is manual for now.
+- Supabase sync strategy designed but not implemented (Phase 6).
+
+## 12. Next steps
+
+1. Architectural review of this plan (canvas engine decision in particular).
+2. Phase 1: scaffold repo (git init, npm workspaces, Tauri 2 app, design system, dashboard, SQLite migrations).
+3. Update this document after each milestone.
