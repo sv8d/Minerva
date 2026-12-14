@@ -1,6 +1,6 @@
 # MINERVA — Project Documentation
 
-> Status: **Phase 2 complete** (canvas engine)
+> Status: **Phase 3 complete** (canvas refinement & export)
 > Last updated: 2026-12-14
 
 ---
@@ -316,20 +316,31 @@ Notes:
 - **IPC**: new commands `board_load_elements`, `board_save_elements`, `asset_store`; migration `002_elements.sql` (`elements`, `assets` tables).
 - **Verification**: frontend build passed; 6 Vitest tests passed (geometry round-trip, union bounds, add/undo/redo, duplicate, group/ungroup, delete-with-children); 3 Rust tests passed; app starts cleanly and DB contains all expected tables.
 
+### Phase 3 additions
+
+- **Minimap** (`Minimap.tsx`): scaled board overview with viewport rectangle; click to navigate.
+- **Focus mode** (`F` key / toolbar): dims all unselected elements and connectors.
+- **Layer management** (`LayersPanel.tsx`): z-ordered list, select, hide/show, move up/down.
+- **Keyboard shortcut help**: `?` button in the toolbar with a complete shortcut card; `Esc` closes overlays.
+- **Export** (`export.ts`): PNG, PDF (lazy-loaded jsPDF), Markdown, and JSON; full board or selected area; native save dialog via `tauri-plugin-dialog`; Rust `asset_data` and `export_write_file` commands. SVG is generated from board data and rasterized to PNG; embedded image assets are read from disk, so no binary data lives in board JSON.
+- **Performance**: element rows are memoized (`React.memo`) with stable callbacks so pointer drags only re-render affected elements; PDF dependency is code-split.
+- **Verification**: frontend build passed; 8 Vitest tests passed (including SVG generation and selection-only export); Rust tests passed; app starts cleanly.
+
 ---
 
 ## 11. Current milestone
 
-**Phase 2 — complete.** Infinite canvas engine, all element types, three shared-data appearances, presentation mode, contextual property panel, autosave, and asset storage. Phases 0 and 1 were approved by the user before starting.
+**Phase 3 — complete.** Minimap, focus mode, layer management, keyboard shortcut help, and export (PNG/PDF/Markdown/JSON, full board or selected area). All preceding phases were approved by the user.
 
 ## 12. Known limitations
 
-- No export (PNG/PDF/Markdown) yet; minimap and focus mode deferred to Phase 3.
 - No AI provider integration, identity area, product brief, or development blueprint (Phases 4–5).
-- No inspiration library or cloud sync (Phases 6).
+- No inspiration library or cloud sync (Phase 6).
 - Rotation uses an axis-aligned bounding box for resize; resizing a rotated element is not rotation-aware.
 - Connectors bind to element centers; endpoint positions cannot be attached to specific edges yet.
 - No image processing (resize/compression) in Rust yet; full-size images are stored as-is.
+- PNG/PDF export renders board content as SVG→canvas; exact CSS appearance (e.g. texture) is approximated, and images added before Phase 3 without `assetPath` appear as placeholders.
+- Large-board performance has been improved with memoized element rows, but no formal profiling has been done yet.
 - TS ↔ Rust domain types are mirrored manually (no codegen yet).
 - Placeholder app icon used for the Windows resource (a proper MINERVA icon should be designed before release).
 - `postcss.config.js` is present as a workaround for a Vite CSS config-resolution issue in this environment.
@@ -337,7 +348,6 @@ Notes:
 
 ## 13. Next steps
 
-1. **Phase 3 — Canvas refinement**: minimap, focus mode, layer management polish, image annotations surfaced in UI, export (PNG/PDF/selected area/full board/Markdown), improved large-board performance (memoized element views, profiling).
-2. **Phase 4 — AI Creative Director**: provider abstraction, context engine, explicit board analysis, palettes, naming, typography, UI/UX direction, ideation, creative directions, suggestion management.
-3. Replace the placeholder icon with a designed MINERVA app icon.
-4. Update this document after each milestone.
+1. **Phase 4 — AI Creative Director**: provider abstraction (structured outputs, error/rate-limit/cancel handling, secure key storage), project context engine, explicit "Analyze Board", palette generation, naming/branding, typography, UI/UX direction, product ideation, multiple creative directions, and suggestion management (accept/reject/modify/save/add-to-board/alternative) with persistent accepted decisions.
+2. Replace the placeholder icon with a designed MINERVA app icon.
+3. Update this document after each milestone.

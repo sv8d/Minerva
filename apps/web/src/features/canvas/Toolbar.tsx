@@ -1,7 +1,17 @@
+import { useState } from "react";
 import {
   ArrowUpRight,
+  CircleHelp,
+  Download,
+  Eye,
+  FileJson,
+  FileText,
+  Focus,
   Frame,
   Hand,
+  Image as ImageIcon,
+  ImagePlus,
+  Layers3,
   Link2,
   Minus,
   MousePointer2,
@@ -13,8 +23,6 @@ import {
   StickyNote,
   Type,
   Undo2,
-  Eye,
-  ImagePlus,
 } from "lucide-react";
 import {
   convertFileSrc,
@@ -23,6 +31,7 @@ import { assetStore } from "../../lib/api";
 import { screenToWorld } from "../../canvas-engine/geometry";
 import { useCanvas } from "../../canvas-engine/store";
 import type { Appearance, Tool } from "../../canvas-engine/types";
+import { exportBoard, type ExportFormat } from "./export";
 
 const tools: { id: Tool; label: string; icon: typeof MousePointer2 }[] = [
   { id: "select", label: "Select (V)", icon: MousePointer2 },
@@ -46,12 +55,17 @@ interface Props {
   projectName: string;
   boardName: string;
   onBack: () => void;
+  onToggleLayers: () => void;
+  onShowHelp: () => void;
 }
 
-export default function Toolbar({ projectName, boardName, onBack }: Props) {
+export default function Toolbar({ projectName, boardName, onBack, onToggleLayers, onShowHelp }: Props) {
+  const [exportOpen, setExportOpen] = useState(false);
+  const [selectionOnly, setSelectionOnly] = useState(false);
   const {
     tool, setTool, appearance, setAppearance, presentation, togglePresentation,
     viewport, zoomAt, zoomToFit, undo, redo, history, historyIndex, addElementOfType,
+    focus, toggleFocus, selection, elements,
   } = useCanvas();
 
   if (presentation) return null;
@@ -69,7 +83,24 @@ export default function Toolbar({ projectName, boardName, onBack }: Props) {
     });
     const path = await assetStore(file.name, base64);
     const world = screenToWorld(viewport, center.x, center.y);
-    addElementOfType("image", world, { src: convertFileSrc(path), caption: file.name, fileName: file.name });
+    addElementOfType("image", world, { src: convertFileSrc(path), assetPath: path, caption: file.name, fileName: file.name });
+  };
+
+  const doExport = async (format: ExportFormat) => {
+    setExportOpen(false);
+    try {
+      await exportBoard(format, {
+        elements,
+        selection,
+        appearance,
+        projectName,
+        boardName,
+        selectionOnly: selectionOnly && selection.length > 0,
+      });
+    } catch (error) {
+      console.error(error);
+      window.alert(`Export failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
   };
 
   return (
@@ -101,7 +132,22 @@ export default function Toolbar({ projectName, boardName, onBack }: Props) {
             ))}
           </div>
           <div className="m-divider" />
+          <button onClick={toggleFocus} className={focus ? "active" : ""} title="Focus mode (F)"><Focus size={16} /> Focus</button>
+          <button onClick={onToggleLayers} title="Layers"><Layers3 size={16} /> Layers</button>
           <button onClick={togglePresentation} title="Presentation mode"><Eye size={16} /> Present</button>
+          <button onClick={onShowHelp} title="Keyboard shortcuts"><CircleHelp size={16} /></button>
+          <div className="m-export">
+            <button onClick={() => setExportOpen(!exportOpen)} title="Export"><Download size={16} /> Export</button>
+            {exportOpen && (
+              <div className="m-export-menu">
+                <label><input type="checkbox" checked={selectionOnly} onChange={(e) => setSelectionOnly(e.target.checked)} /> Selected area only</label>
+                <button onClick={() => void doExport("png")}><ImageIcon size={14} /> PNG</button>
+                <button onClick={() => void doExport("pdf")}><FileText size={14} /> PDF</button>
+                <button onClick={() => void doExport("markdown")}><FileText size={14} /> Markdown</button>
+                <button onClick={() => void doExport("json")}><FileJson size={14} /> JSON</button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 

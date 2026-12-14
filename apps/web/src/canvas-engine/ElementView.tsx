@@ -15,6 +15,7 @@ function asString(value: unknown, fallback = ""): string {
 export default function ElementView({ element, appearance, onUpdate, onEditStart }: Props) {
   const [editing, setEditing] = useState(false);
   const d = element.data;
+  if (asString(d.hidden) === "true") return null;
   const text = asString(d.text);
   const color = asString(d.color, "#292524");
 

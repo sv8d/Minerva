@@ -5,6 +5,8 @@ import { useCanvas } from "../../canvas-engine/store";
 import type { CanvasElement, ElementType } from "../../canvas-engine/types";
 import { boardList, boardLoadElements, boardSaveElements, type ElementDto } from "../../lib/api";
 import { useMinerva } from "../../state/store";
+import LayersPanel from "./LayersPanel";
+import Minimap from "./Minimap";
 import PropertyPanel from "./PropertyPanel";
 import Toolbar from "./Toolbar";
 
@@ -62,6 +64,8 @@ export default function CanvasWorkspace({ projectId, boardId }: Props) {
   const projects = useMinerva((s) => s.projects);
   const setView = useMinerva((s) => s.setView);
   const [boardName, setBoardName] = useState("Board");
+  const [showLayers, setShowLayers] = useState(false);
+  const [showHelp, setShowHelp] = useState(false);
   const saveTimer = useRef<number | null>(null);
   const presentation = useCanvas((s) => s.presentation);
   const elements = useCanvas((s) => s.elements);
@@ -127,9 +131,10 @@ export default function CanvasWorkspace({ projectId, boardId }: Props) {
       else if (mod && key === "d") { e.preventDefault(); s.duplicateSelection(); }
       else if (mod && key === "a") { e.preventDefault(); s.select(s.elements.map((el) => el.id)); }
       else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); s.deleteSelection(); }
-      else if (e.key === "Escape") { s.clearSelection(); s.setTool("select"); }
+      else if (e.key === "Escape") { setShowHelp(false); setShowLayers(false); s.clearSelection(); s.setTool("select"); }
       else if (key === "v") s.setTool("select");
       else if (key === "h") s.setTool("pan");
+      else if (key === "f") s.toggleFocus();
       else if (key === "g") { if (e.shiftKey) s.ungroupSelection(); else s.groupSelection(); }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -141,9 +146,44 @@ export default function CanvasWorkspace({ projectId, boardId }: Props) {
 
   return (
     <div className="m-workspace">
-      <Toolbar projectName={projectName} boardName={boardName} onBack={() => setView({ name: "project", projectId })} />
+      <Toolbar
+        projectName={projectName}
+        boardName={boardName}
+        onBack={() => setView({ name: "project", projectId })}
+        onToggleLayers={() => setShowLayers((v) => !v)}
+        onShowHelp={() => setShowHelp(true)}
+      />
       <CanvasSurface />
       <PropertyPanel />
+      {showLayers && <LayersPanel />}
+      <Minimap />
+
+      {showHelp && (
+        <div className="m-help-overlay" onClick={() => setShowHelp(false)}>
+          <div className="m-help-card" onClick={(e) => e.stopPropagation()}>
+            <div className="m-panel-head">
+              <span>Keyboard shortcuts</span>
+              <button onClick={() => setShowHelp(false)}>×</button>
+            </div>
+            <dl>
+              <dt>V / H</dt><dd>Select / Pan tool</dd>
+              <dt>Space + drag</dt><dd>Pan the canvas</dd>
+              <dt>Wheel / Ctrl+wheel</dt><dd>Pan / Zoom</dd>
+              <dt>Double-click</dt><dd>Edit note or text</dd>
+              <dt>Ctrl+Z / Ctrl+Y</dt><dd>Undo / Redo</dd>
+              <dt>Ctrl+C / X / V</dt><dd>Copy / Cut / Paste</dd>
+              <dt>Ctrl+D</dt><dd>Duplicate selection</dd>
+              <dt>Ctrl+A</dt><dd>Select all</dd>
+              <dt>Shift+drag</dt><dd>Add to selection</dd>
+              <dt>Shift while rotating</dt><dd>Snap to 15°</dd>
+              <dt>Delete</dt><dd>Delete selection</dd>
+              <dt>G / Shift+G</dt><dd>Group / Ungroup</dd>
+              <dt>F</dt><dd>Focus mode</dd>
+              <dt>Esc</dt><dd>Clear selection / Close panels</dd>
+            </dl>
+          </div>
+        </div>
+      )}
 
       {presentation && (
         <div className="m-presentation-bar">

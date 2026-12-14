@@ -23,6 +23,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .setup(setup)
         .invoke_handler(tauri::generate_handler![
             project_list,
@@ -38,7 +39,9 @@ fn main() {
             board_create,
             board_load_elements,
             board_save_elements,
-            asset_store
+            asset_store,
+            asset_data,
+            export_write_file
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

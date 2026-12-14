@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState, type DragEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react";
+import { memo, useCallback, useEffect, useRef, useState, type DragEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import ConnectorLayer from "./ConnectorLayer";
 import ElementView from "./ElementView";
 import { screenToWorld, unionBounds, worldToScreen, elementBounds, rectsIntersect } from "./geometry";
 import { useCanvas } from "./store";
-import type { Bounds, CanvasElement, Point } from "./types";
+import type { Appearance, Bounds, CanvasElement, Point } from "./types";
 import { assetStore } from "../lib/api";
 
 type Interaction =
@@ -41,12 +41,43 @@ function readFileAsBase64(file: File): Promise<string> {
   });
 }
 
+interface RowProps {
+  el: CanvasElement;
+  appearance: Appearance;
+  selected: boolean;
+  onDown: (e: ReactPointerEvent, el: CanvasElement) => void;
+  onEdit: (id: string) => void;
+}
+
+const ElementRow = memo(function ElementRow({ el, appearance, selected, onDown, onEdit }: RowProps) {
+  const onUpdate = useCallback(
+    (patch: Partial<CanvasElement>) => useCanvas.getState().updateElements([{ id: el.id, patch }]),
+    [el.id]
+  );
+  return (
+    <div
+      className={`m-element-row ${selected ? "is-selected" : ""}`}
+      onPointerDown={(e) => onDown(e, el)}
+      style={{ position: "absolute", left: 0, top: 0 }}
+    >
+      <ElementView
+        element={el}
+        appearance={appearance}
+        onUpdate={onUpdate}
+        onEditStart={() => onEdit(el.id)}
+      />
+    </div>
+  );
+});
+
 export default function CanvasSurface() {
   const containerRef = useRef<HTMLDivElement>(null);
   const interaction = useRef<Interaction>({ kind: "none" });
   const spaceDown = useRef(false);
   const [marquee, setMarquee] = useState<Bounds | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const editingRef = useRef<string | null>(null);
+  useEffect(() => { editingRef.current = editingId; }, [editingId]);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
 
   const {
@@ -56,6 +87,7 @@ export default function CanvasSurface() {
     tool,
     appearance,
     presentation,
+    focus,
     addElementOfType,
     updateElements,
     select,
@@ -84,6 +116,7 @@ export default function CanvasSurface() {
     };
   }, []);
 
+  const onEdit = useCallback((id: string) => setEditingId(id), []);
   const localPoint = (e: { clientX: number; clientY: number }): Point => {
     const rect = containerRef.current!.getBoundingClientRect();
     return { x: e.clientX - rect.left, y: e.clientY - rect.top };
@@ -111,30 +144,33 @@ export default function CanvasSurface() {
     e.currentTarget.setPointerCapture(e.pointerId);
   };
 
-  const onElementPointerDown = (e: ReactPointerEvent, el: CanvasElement) => {
-    if (presentation) return;
+  const onElementPointerDown = useCallback((e: ReactPointerEvent, el: CanvasElement) => {
+    const state = useCanvas.getState();
+    if (state.presentation) return;
     e.stopPropagation();
     if (e.button !== 0) return;
+    const ids0 = state.selection;
     const additive = e.shiftKey;
-    let ids = selection;
+    let ids = ids0;
     if (additive) {
-      ids = selection.includes(el.id) ? selection.filter((id) => id !== el.id) : [...selection, el.id];
-    } else if (!selection.includes(el.id)) {
+      ids = ids0.includes(el.id) ? ids0.filter((id) => id !== el.id) : [...ids0, el.id];
+    } else if (!ids0.includes(el.id)) {
       ids = [el.id];
     }
-    select(ids);
-    if (editingId === el.id) return;
+    state.select(ids);
+    if (editingRef.current === el.id) return;
 
-    const screen = localPoint(e);
-    const start = screenToWorld(viewport, screen.x, screen.y);
-    const dragged = descendants(ids, useCanvas.getState().elements);
+    const rect = containerRef.current!.getBoundingClientRect();
+    const screen = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    const start = screenToWorld(state.viewport, screen.x, screen.y);
+    const dragged = descendants(ids, state.elements);
     const originals = new Map<string, Point>();
-    for (const element of useCanvas.getState().elements) {
+    for (const element of state.elements) {
       if (dragged.has(element.id)) originals.set(element.id, { x: element.x, y: element.y });
     }
     interaction.current = { kind: "drag", start, originals, moved: false };
     containerRef.current?.setPointerCapture(e.pointerId);
-  };
+  }, []);
 
   const onHandlePointerDown = (e: ReactPointerEvent, handle: string, el: CanvasElement) => {
     e.stopPropagation();
@@ -278,7 +314,7 @@ export default function CanvasSurface() {
       if (!file.type.startsWith("image/")) continue;
       const base64 = await readFileAsBase64(file);
       const path = await assetStore(file.name, base64);
-      addElementOfType("image", world, { src: convertFileSrc(path), fileName: file.name, caption: file.name });
+      addElementOfType("image", world, { src: convertFileSrc(path), assetPath: path, fileName: file.name, caption: file.name });
     }
   };
 
@@ -295,7 +331,7 @@ export default function CanvasSurface() {
       const path = await assetStore("pasted-image.png", base64);
       const rect = containerRef.current?.getBoundingClientRect();
       const world = screenToWorld(viewport, (rect?.width ?? 800) / 2, (rect?.height ?? 600) / 2);
-      addElementOfType("image", world, { src: convertFileSrc(path), caption: "Pasted image" });
+      addElementOfType("image", world, { src: convertFileSrc(path), assetPath: path, caption: "Pasted image" });
     };
     window.addEventListener("paste", onPaste);
     return () => window.removeEventListener("paste", onPaste);
@@ -318,7 +354,7 @@ export default function CanvasSurface() {
     <div
       ref={containerRef}
       data-surface
-      className={`m-surface appearance-${appearance} ${tool === "pan" || spaceDown.current ? "is-panning" : ""}`}
+      className={`m-surface appearance-${appearance} ${tool === "pan" || spaceDown.current ? "is-panning" : ""} ${focus ? "is-focused" : ""}`}
       onPointerDown={onBackgroundPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
@@ -341,18 +377,14 @@ export default function CanvasSurface() {
           onSelect={(id, additive) => select([id], additive)}
         />
         {elements.map((el) => (
-          <div
+          <ElementRow
             key={el.id}
-            onPointerDown={(e) => onElementPointerDown(e, el)}
-            style={{ position: "absolute", left: 0, top: 0 }}
-          >
-            <ElementView
-              element={el}
-              appearance={appearance}
-              onUpdate={(patch) => updateElements([{ id: el.id, patch }])}
-              onEditStart={() => setEditingId(el.id)}
-            />
-          </div>
+            el={el}
+            appearance={appearance}
+            selected={selection.includes(el.id)}
+            onDown={onElementPointerDown}
+            onEdit={onEdit}
+          />
         ))}
       </div>
 

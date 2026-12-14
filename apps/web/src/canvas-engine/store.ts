@@ -43,6 +43,7 @@ interface CanvasState {
   tool: Tool;
   appearance: Appearance;
   presentation: boolean;
+  focus: boolean;
   clipboard: CanvasElement[];
   history: CanvasElement[][];
   historyIndex: number;
@@ -53,6 +54,7 @@ interface CanvasState {
   setTool: (tool: Tool) => void;
   setAppearance: (appearance: Appearance) => void;
   togglePresentation: () => void;
+  toggleFocus: () => void;
   setViewport: (v: Viewport) => void;
   panBy: (dx: number, dy: number) => void;
   zoomAt: (screen: Point, factor: number) => void;
@@ -98,6 +100,7 @@ export const useCanvas = create<CanvasState>((set, get) => {
     tool: "select",
     appearance: "studio",
     presentation: false,
+    focus: false,
     clipboard: [],
     history: [],
     historyIndex: -1,
@@ -121,6 +124,7 @@ export const useCanvas = create<CanvasState>((set, get) => {
     setTool: (tool) => set({ tool }),
     setAppearance: (appearance) => set({ appearance }),
     togglePresentation: () => set((s) => ({ presentation: !s.presentation, selection: [] })),
+    toggleFocus: () => set((s) => ({ focus: !s.focus })),
     setViewport: (viewport) => set({ viewport }),
     panBy: (dx, dy) =>
       set((s) => ({ viewport: { ...s.viewport, x: s.viewport.x + dx, y: s.viewport.y + dy } })),

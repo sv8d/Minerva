@@ -95,6 +95,14 @@ export async function assetStore(fileName: string, base64Data: string): Promise<
   return invoke("asset_store", { fileName, base64Data });
 }
 
+export async function assetData(path: string): Promise<string> {
+  return invoke("asset_data", { path });
+}
+
+export async function exportWriteFile(path: string, base64Data: string): Promise<void> {
+  return invoke("export_write_file", { path, base64Data });
+}
+
 export async function boardCreate(projectId: string, name: string): Promise<BoardDto> {
   return invoke("board_create", { projectId, name });
 }
