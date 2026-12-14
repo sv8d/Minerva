@@ -27,6 +27,35 @@ export function unionBounds(elements: CanvasElement[]): Bounds | null {
   return { x, y, w: right - x, h: bottom - y };
 }
 
+export function unionBoundsOf(
+  elements: CanvasElement[],
+  boundsOf: (el: CanvasElement) => Bounds
+): Bounds | null {
+  if (elements.length === 0) return null;
+  const boxes = elements.map(boundsOf);
+  const x = Math.min(...boxes.map((b) => b.x));
+  const y = Math.min(...boxes.map((b) => b.y));
+  const right = Math.max(...boxes.map((b) => b.x + b.w));
+  const bottom = Math.max(...boxes.map((b) => b.y + b.h));
+  return { x, y, w: right - x, h: bottom - y };
+}
+
+/** Axis-aligned bounds of the element's *rotated* rectangle. */
+export function rotatedBounds(el: CanvasElement): Bounds {
+  const c = centerOf(el);
+  const corners = [
+    { x: el.x, y: el.y },
+    { x: el.x + el.w, y: el.y },
+    { x: el.x, y: el.y + el.h },
+    { x: el.x + el.w, y: el.y + el.h },
+  ].map((p) => rotatePoint(p, c, el.rotation));
+  const xs = corners.map((p) => p.x);
+  const ys = corners.map((p) => p.y);
+  const x = Math.min(...xs);
+  const y = Math.min(...ys);
+  return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+}
+
 export function pointInBounds(p: Point, b: Bounds, padding = 0): boolean {
   return (
     p.x >= b.x - padding &&
@@ -137,4 +166,16 @@ export function connectorAnchor(el: CanvasElement, side: unknown): Point {
             ? { x: el.x, y: cy }
             : { x: cx, y: cy };
   return rotatePoint(local, { x: cx, y: cy }, el.rotation);
+}
+
+/** Bounds of the drawn connector line (endpoint anchors), for overlays/hit-testing. */
+export function connectorLineBounds(el: CanvasElement, elements: CanvasElement[]): Bounds {
+  const byId = new Map(elements.map((e) => [e.id, e]));
+  const fromEl = typeof el.data.fromId === "string" ? byId.get(el.data.fromId) : undefined;
+  const toEl = typeof el.data.toId === "string" ? byId.get(el.data.toId) : undefined;
+  const from = fromEl ? connectorAnchor(fromEl, el.data.fromSide) : { x: el.x, y: el.y };
+  const to = toEl ? connectorAnchor(toEl, el.data.toSide) : { x: el.x + el.w, y: el.y + el.h };
+  const x = Math.min(from.x, to.x);
+  const y = Math.min(from.y, to.y);
+  return { x, y, w: Math.abs(to.x - from.x), h: Math.abs(to.y - from.y) };
 }

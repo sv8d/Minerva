@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { connectorAnchor, normalizeConnectorSide, resizeElement, screenToWorld, unionBounds, worldToScreen } from "./geometry";
+import { connectorAnchor, connectorLineBounds, normalizeConnectorSide, resizeElement, rotatedBounds, screenToWorld, unionBounds, worldToScreen } from "./geometry";
 import type { CanvasElement } from "./types";
 
 const viewport = { x: 120, y: -40, zoom: 1.6 };
@@ -125,5 +125,41 @@ describe("connectorAnchor", () => {
     expect(normalizeConnectorSide(undefined)).toBe("center");
     expect(connectorAnchor(el, "bogus")).toEqual({ x: 60, y: 45 });
     expect(connectorAnchor(el, undefined)).toEqual({ x: 60, y: 45 });
+  });
+});
+
+describe("rotatedBounds", () => {
+  it("matches the plain box when unrotated", () => {
+    expect(rotatedBounds(makeEl({ x: 10, y: 20 }))).toEqual({ x: 10, y: 20, w: 100, h: 50 });
+  });
+
+  it("swaps extents around the center at 90 degrees", () => {
+    const b = rotatedBounds(makeEl({ rotation: 90 }));
+    expect(b.x).toBeCloseTo(25);
+    expect(b.y).toBeCloseTo(-25);
+    expect(b.w).toBeCloseTo(50);
+    expect(b.h).toBeCloseTo(100);
+  });
+});
+
+describe("connectorLineBounds", () => {
+  it("bounds the drawn line between edge anchors", () => {
+    const a = makeEl({ id: "a", x: 0, y: 0 });
+    const b = makeEl({ id: "b", x: 300, y: 100 });
+    const c = makeEl({
+      id: "c",
+      type: "connector",
+      x: 999,
+      y: 999,
+      w: 200,
+      h: 0,
+      data: { fromId: "a", toId: "b", fromSide: "right", toSide: "left" },
+    });
+    expect(connectorLineBounds(c, [a, b, c])).toEqual({ x: 100, y: 25, w: 200, h: 100 });
+  });
+
+  it("falls back to the connector box for free endpoints", () => {
+    const c = makeEl({ id: "c", type: "connector", x: 10, y: 20, w: 200, h: 0, data: {} });
+    expect(connectorLineBounds(c, [c])).toEqual({ x: 10, y: 20, w: 200, h: 0 });
   });
 });

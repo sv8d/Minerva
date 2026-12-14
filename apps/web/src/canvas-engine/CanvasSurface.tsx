@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useRef, useState, type DragEvent, type Mo
 import { convertFileSrc } from "@tauri-apps/api/core";
 import ConnectorLayer from "./ConnectorLayer";
 import ElementView from "./ElementView";
-import { screenToWorld, unionBounds, worldToScreen, elementBounds, rectsIntersect, resizeElement } from "./geometry";
+import { screenToWorld, unionBoundsOf, rotatedBounds, connectorLineBounds, worldToScreen, rectsIntersect, resizeElement } from "./geometry";
 import { useCanvas } from "./store";
 import type { Appearance, Bounds, CanvasElement, Point } from "./types";
 import { assetStore } from "../lib/api";
@@ -258,7 +258,7 @@ export default function CanvasSurface() {
         const rect: Bounds = { x: a.x, y: a.y, w: b.x - a.x, h: b.y - a.y };
         const hits = useCanvas
           .getState()
-          .elements.filter((el) => rectsIntersect(elementBounds(el), rect))
+          .elements.filter((el) => rectsIntersect(rotatedBounds(el), rect))
           .map((el) => el.id);
         select(hits, current.additive);
       }
@@ -314,7 +314,10 @@ export default function CanvasSurface() {
   }, [viewport, editingId, addElementOfType]);
 
   const selected = selection.length === 1 ? elements.find((e) => e.id === selection[0]) : undefined;
-  const selBounds = unionBounds(elements.filter((e) => selection.includes(e.id)));
+  const selBounds = unionBoundsOf(
+    elements.filter((e) => selection.includes(e.id)),
+    (el) => (el.type === "connector" ? connectorLineBounds(el, elements) : rotatedBounds(el))
+  );
   const screenBounds = selBounds
     ? {
         x: worldToScreen(viewport, selBounds.x, selBounds.y).x,
@@ -366,7 +369,7 @@ export default function CanvasSurface() {
 
       {showChrome && screenBounds && (
         <div className="m-selection" style={{ ...screenBounds, pointerEvents: "none" }}>
-          {selected && (
+          {selected && selected.type !== "connector" && (
             <>
               <div
                 className="m-rotate-handle"
