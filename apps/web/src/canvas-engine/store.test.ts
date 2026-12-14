@@ -50,4 +50,18 @@ describe("canvas store", () => {
     useCanvas.getState().deleteSelection();
     expect(useCanvas.getState().elements).toHaveLength(0);
   });
+
+  it("tracks the inline-editing element and clears it on delete/load", () => {
+    const id = useCanvas.getState().addElementOfType("note", { x: 0, y: 0 });
+    useCanvas.getState().setEditingId(id);
+    expect(useCanvas.getState().editingId).toBe(id);
+
+    useCanvas.getState().deleteSelection();
+    expect(useCanvas.getState().editingId).toBeNull();
+
+    const id2 = useCanvas.getState().addElementOfType("note", { x: 0, y: 0 });
+    useCanvas.getState().setEditingId(id2);
+    useCanvas.getState().loadBoard("board-2", []);
+    expect(useCanvas.getState().editingId).toBeNull();
+  });
 });

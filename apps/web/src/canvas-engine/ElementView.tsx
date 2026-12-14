@@ -1,19 +1,20 @@
-import { useState, type MouseEvent, type ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import type { Appearance, CanvasElement } from "./types";
 
 interface Props {
   element: CanvasElement;
   appearance: Appearance;
+  editing: boolean;
   onUpdate: (patch: Partial<CanvasElement>) => void;
   onEditStart: () => void;
+  onEditEnd: () => void;
 }
 
 function asString(value: unknown, fallback = ""): string {
   return typeof value === "string" ? value : fallback;
 }
 
-export default function ElementView({ element, appearance, onUpdate, onEditStart }: Props) {
-  const [editing, setEditing] = useState(false);
+export default function ElementView({ element, appearance, editing, onUpdate, onEditStart, onEditEnd }: Props) {
   const d = element.data;
   if (asString(d.hidden) === "true") return null;
   const text = asString(d.text);
@@ -22,12 +23,25 @@ export default function ElementView({ element, appearance, onUpdate, onEditStart
   const startEdit = (e: MouseEvent) => {
     e.stopPropagation();
     onEditStart();
-    setEditing(true);
   };
 
   const commitText = (value: string) => {
-    onUpdate({ data: { text: value } });
-    setEditing(false);
+    onUpdate({ data: { ...d, text: value } });
+    onEditEnd();
+  };
+
+  const focusEnd = (node: HTMLTextAreaElement | null) => {
+    if (!node) return;
+    node.focus();
+    const end = node.value.length;
+    node.setSelectionRange(end, end);
+  };
+
+  const editorKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    e.stopPropagation();
+    if (e.key === "Escape") {
+      e.currentTarget.blur();
+    }
   };
 
   let body: ReactNode = null;
@@ -36,10 +50,11 @@ export default function ElementView({ element, appearance, onUpdate, onEditStart
     case "note":
       body = editing ? (
         <textarea
-          autoFocus
+          ref={focusEnd}
           className="m-element-textarea"
           defaultValue={text}
           onPointerDown={(e) => e.stopPropagation()}
+          onKeyDown={editorKeyDown}
           onBlur={(e) => commitText(e.currentTarget.value)}
         />
       ) : (
@@ -51,10 +66,11 @@ export default function ElementView({ element, appearance, onUpdate, onEditStart
     case "text":
       body = editing ? (
         <textarea
-          autoFocus
+          ref={focusEnd}
           className="m-element-textarea"
           defaultValue={text}
           onPointerDown={(e) => e.stopPropagation()}
+          onKeyDown={editorKeyDown}
           onBlur={(e) => commitText(e.currentTarget.value)}
         />
       ) : (

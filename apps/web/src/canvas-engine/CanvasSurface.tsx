@@ -45,11 +45,13 @@ interface RowProps {
   el: CanvasElement;
   appearance: Appearance;
   selected: boolean;
+  editing: boolean;
   onDown: (e: ReactPointerEvent, el: CanvasElement) => void;
   onEdit: (id: string) => void;
+  onEditEnd: () => void;
 }
 
-const ElementRow = memo(function ElementRow({ el, appearance, selected, onDown, onEdit }: RowProps) {
+const ElementRow = memo(function ElementRow({ el, appearance, selected, editing, onDown, onEdit, onEditEnd }: RowProps) {
   const onUpdate = useCallback(
     (patch: Partial<CanvasElement>) => useCanvas.getState().updateElements([{ id: el.id, patch }]),
     [el.id]
@@ -63,8 +65,10 @@ const ElementRow = memo(function ElementRow({ el, appearance, selected, onDown, 
       <ElementView
         element={el}
         appearance={appearance}
+        editing={editing}
         onUpdate={onUpdate}
         onEditStart={() => onEdit(el.id)}
+        onEditEnd={onEditEnd}
       />
     </div>
   );
@@ -75,9 +79,6 @@ export default function CanvasSurface() {
   const interaction = useRef<Interaction>({ kind: "none" });
   const spaceDown = useRef(false);
   const [marquee, setMarquee] = useState<Bounds | null>(null);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const editingRef = useRef<string | null>(null);
-  useEffect(() => { editingRef.current = editingId; }, [editingId]);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
 
   const {
@@ -97,7 +98,12 @@ export default function CanvasSurface() {
     zoomAt,
     panBy,
     zoomToFit,
+    editingId,
+    setEditingId,
   } = useCanvas();
+
+  const editingRef = useRef<string | null>(null);
+  useEffect(() => { editingRef.current = editingId; }, [editingId]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -116,7 +122,29 @@ export default function CanvasSurface() {
     };
   }, []);
 
-  const onEdit = useCallback((id: string) => setEditingId(id), []);
+  const onEdit = useCallback((id: string) => setEditingId(id), [setEditingId]);
+  const onEditEnd = useCallback(() => setEditingId(null), [setEditingId]);
+
+  // Type-to-edit: with a single note/text selected, pressing a printable key
+  // starts inline editing with that character (Escape/blur commits).
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.key.length !== 1 || e.key === " ") return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || t.isContentEditable)) return;
+      const s = useCanvas.getState();
+      if (s.presentation || s.tool !== "select" || s.selection.length !== 1) return;
+      const el = s.elements.find((x) => x.id === s.selection[0]);
+      if (!el || (el.type !== "note" && el.type !== "text")) return;
+      const current = typeof el.data.text === "string" ? el.data.text : "";
+      s.updateElements([{ id: el.id, patch: { data: { ...el.data, text: current + e.key } } }]);
+      s.setEditingId(el.id);
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
   const localPoint = (e: { clientX: number; clientY: number }): Point => {
     const rect = containerRef.current!.getBoundingClientRect();
     return { x: e.clientX - rect.left, y: e.clientY - rect.top };
@@ -354,8 +382,10 @@ export default function CanvasSurface() {
             el={el}
             appearance={appearance}
             selected={selection.includes(el.id)}
+            editing={editingId === el.id}
             onDown={onElementPointerDown}
             onEdit={onEdit}
+            onEditEnd={onEditEnd}
           />
         ))}
       </div>

@@ -49,6 +49,7 @@ interface CanvasState {
   historyIndex: number;
   dirty: boolean;
   saving: boolean;
+  editingId: string | null;
 
   loadBoard: (boardId: string, elements: CanvasElement[]) => void;
   setTool: (tool: Tool) => void;
@@ -78,6 +79,7 @@ interface CanvasState {
   align: (direction: "left" | "centerH" | "right" | "top" | "centerV" | "bottom") => void;
   setSaving: (saving: boolean) => void;
   markSaved: () => void;
+  setEditingId: (id: string | null) => void;
 }
 
 export const useCanvas = create<CanvasState>((set, get) => {
@@ -106,6 +108,7 @@ export const useCanvas = create<CanvasState>((set, get) => {
     historyIndex: -1,
     dirty: false,
     saving: false,
+    editingId: null,
 
     loadBoard: (boardId, elements) => {
       const loaded = cloneElements(elements);
@@ -115,6 +118,7 @@ export const useCanvas = create<CanvasState>((set, get) => {
         history: [cloneElements(loaded)],
         historyIndex: 0,
         selection: [],
+        editingId: null,
         tool: "select",
         dirty: false,
         viewport: { x: 80, y: 80, zoom: 1 },
@@ -241,10 +245,15 @@ export const useCanvas = create<CanvasState>((set, get) => {
 
     deleteSelection: () => {
       const selected = new Set(get().selection);
+      const editingId = get().editingId;
       const elements = get().elements.filter(
         (e) => !selected.has(e.id) && !(e.parentId && selected.has(e.parentId))
       );
-      set({ elements, selection: [] });
+      set({
+        elements,
+        selection: [],
+        editingId: editingId && selected.has(editingId) ? null : editingId,
+      });
       pushHistory(elements);
     },
 
@@ -379,5 +388,6 @@ export const useCanvas = create<CanvasState>((set, get) => {
 
     setSaving: (saving) => set({ saving }),
     markSaved: () => set({ dirty: false }),
+    setEditingId: (editingId) => set({ editingId }),
   };
 });

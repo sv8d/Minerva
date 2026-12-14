@@ -129,6 +129,7 @@ export default function CanvasWorkspace({ projectId, boardId }: Props) {
       const target = e.target as HTMLElement;
       if (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable) return;
       const s = useCanvas.getState();
+      if (s.editingId) return;
       const mod = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
       if (mod && key === "z") { e.preventDefault(); e.shiftKey ? s.redo() : s.undo(); }
