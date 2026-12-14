@@ -1,4 +1,18 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke as tauriInvoke } from "@tauri-apps/api/core";
+import { isTauriEnvironment } from "../features/storage/types";
+
+/**
+ * Tauri invoke with a friendly error when the frontend runs in a plain
+ * browser (where the desktop backend is unavailable).
+ */
+export async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  if (!isTauriEnvironment()) {
+    throw new Error(
+      "MINERVA's desktop backend isn't available in a plain browser — launch the desktop app instead (npm run tauri dev)."
+    );
+  }
+  return tauriInvoke<T>(cmd, args);
+}
 
 export interface ProjectDto {
   id: string;
