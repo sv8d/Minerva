@@ -59,6 +59,10 @@ export async function projectDelete(id: string): Promise<void> {
   return invoke("project_delete", { id });
 }
 
+export async function projectSave(project: ProjectDto): Promise<void> {
+  return invoke("project_save", { project });
+}
+
 export async function boardList(projectId: string): Promise<BoardDto[]> {
   return invoke("board_list", { projectId });
 }
@@ -105,4 +109,12 @@ export async function exportWriteFile(path: string, base64Data: string): Promise
 
 export async function boardCreate(projectId: string, name: string): Promise<BoardDto> {
   return invoke("board_create", { projectId, name });
+}
+
+export async function boardSave(board: BoardDto): Promise<void> {
+  return invoke("board_save", { board });
+}
+
+export async function boardDelete(id: string): Promise<void> {
+  return invoke("board_delete", { id });
 }

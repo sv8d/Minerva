@@ -1,6 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use minerva::{ai::*, canvas::*, commands::*, docs::*, AppState};
+use minerva::{ai::*, canvas::*, commands::*, cloud::*, docs::*, AppState};
 use tauri::Manager;
 
 fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
@@ -35,8 +35,11 @@ fn main() {
             project_archive,
             project_unarchive,
             project_delete,
+            project_save,
             board_list,
             board_create,
+            board_save,
+            board_delete,
             board_load_elements,
             board_save_elements,
             asset_store,
@@ -58,7 +61,9 @@ fn main() {
             doc_get,
             doc_save,
             doc_delete,
-            doc_ensure
+            doc_ensure,
+            cloud_config_get,
+            cloud_config_set
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

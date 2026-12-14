@@ -117,6 +117,13 @@ pub struct ProjectIdentityDto {
     pub visual_direction: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CloudConfigDto {
+    pub url: String,
+    pub anon_key: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
 #[serde(rename_all = "camelCase")]
 pub struct DocDto {

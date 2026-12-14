@@ -261,6 +261,36 @@ pub async fn project_unarchive(
 }
 
 #[command]
+pub async fn project_save(
+    state: State<'_, AppState>,
+    project: ProjectDto,
+) -> Result<(), String> {
+    let db = state.db.clone();
+    let mut conn = db.acquire().await.map_err(|e| e.to_string())?;
+    sqlx::query(
+        "INSERT INTO projects (id, name, description, archived, favorite, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+         ON CONFLICT(id) DO UPDATE SET
+           name = excluded.name,
+           description = excluded.description,
+           archived = excluded.archived,
+           favorite = excluded.favorite,
+           updated_at = excluded.updated_at",
+    )
+    .bind(&project.id)
+    .bind(&project.name)
+    .bind(project.description.as_deref())
+    .bind(project.archived as i64)
+    .bind(project.favorite as i64)
+    .bind(project.created_at)
+    .bind(project.updated_at)
+    .execute(&mut *conn)
+    .await
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[command]
 pub async fn project_delete(state: State<'_, AppState>, id: String) -> Result<(), String> {
     let db = state.db.clone();
     let mut conn = db.acquire().await.map_err(|e| e.to_string())?;
@@ -290,6 +320,47 @@ pub async fn board_list(
     .await
     .expect("query boards");
     Ok(rows)
+}
+
+#[command]
+pub async fn board_save(
+    state: State<'_, AppState>,
+    board: BoardDto,
+) -> Result<(), String> {
+    let db = state.db.clone();
+    let mut conn = db.acquire().await.map_err(|e| e.to_string())?;
+    sqlx::query(
+        "INSERT INTO boards (id, project_id, name, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5)
+         ON CONFLICT(id) DO UPDATE SET
+           project_id = excluded.project_id,
+           name = excluded.name,
+           updated_at = excluded.updated_at",
+    )
+    .bind(&board.id)
+    .bind(&board.project_id)
+    .bind(&board.name)
+    .bind(board.created_at)
+    .bind(board.updated_at)
+    .execute(&mut *conn)
+    .await
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[command]
+pub async fn board_delete(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    let db = state.db.clone();
+    let mut conn = db.acquire().await.map_err(|e| e.to_string())?;
+    let result = sqlx::query("DELETE FROM boards WHERE id = ?1")
+        .bind(&id)
+        .execute(&mut *conn)
+        .await
+        .map_err(|e| e.to_string())?;
+    if result.rows_affected() == 0 {
+        return Err(format!("board {} not found", id));
+    }
+    Ok(())
 }
 
 #[command]

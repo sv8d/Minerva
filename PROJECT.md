@@ -1,7 +1,7 @@
 # MINERVA — Project Documentation
 
-> Status: **Phase 5 complete** (Documentation outputs)
-> Last updated: 2026-12-14
+> Status: **Phase 6 complete** (Cloud & advanced)
+> Last updated: 2026-12-15
 
 ---
 
@@ -361,17 +361,33 @@ Notes:
 - Frontend build passed; 18 Vitest tests passed.
 - Rust `cargo build` / `cargo test` passed (6 tests, incl. new `docs::tests` for section counts and default identity).
 
+### Phase 6 additions (Cloud & advanced)
+
+- **Cloud config** (`src-tauri/src/cloud.rs`): `cloud_config_get` / `cloud_config_set` commands storing `{ url, anonKey }` (Supabase project URL + anon key) in the `settings` table. In the browser build the config falls back to `localStorage`. The anon key is a public client key; data protection relies on Supabase Row Level Security policies.
+- **Generic save commands**: `project_save`, `board_save`, `board_delete` (Rust) with matching TS bindings, enabling the sync engine to apply remote records through the same storage path as local edits.
+- **Storage adapter** (`apps/web/src/features/storage/`): `IStorageAdapter` interface with two full implementations — `TauriAdapter` (SQLite via Rust commands) and `IndexedDbAdapter` (browser IndexedDB, database `minerva`, stores `projects`/`boards`/`elements`/`identity`/`docs` with `byProject`/`byBoard` indexes) — selected by platform via `createStorageAdapter()`.
+- **Sync engine** (`apps/web/src/features/cloud/sync.ts`): content hashing (stable stringify + FNV-1a), 3-way planning against stored base hashes (push / pull / conflict), exponential-backoff retry (`withRetry`), and a Supabase PostgREST transport (`createSupabaseTransport`: GET select + POST upsert with `Prefer: resolution=merge-duplicates`). Offline edits are naturally supported: local changes queue as records and push on the next sync. Tables synced: `projects`, `boards`, `elements`, `project_identity`, `docs`.
+- **Conflict policy**: when both sides changed a record, nothing is overwritten automatically — the Cloud panel lists each conflict with **Use local** / **Use remote** actions (`resolveConflict`). This was the user-selected policy.
+- **Supabase schema** (`supabase/schema.sql`): table definitions (`id`, `project_id`, `payload` jsonb, `hash`, `updated_at`) plus Row Level Security policies (permissive examples to be restricted per user). No live Supabase project was available during development, so tests use in-memory fakes (`FakeAdapter`/`FakeTransport`).
+- **UI**: "Cloud" toolbar toggle opens `CloudPanel` (config form, Sync now with retry + error display, conflict resolution list).
+- **Tests**: 10 new sync tests (hash stability, plan scenarios, retry, end-to-end push/pull/conflict/resolve against fakes) and 2 IndexedDB adapter tests (via `fake-indexeddb` devDependency). Totals: 30 Vitest tests, 6 Rust tests.
+
+### Phase 6 verification
+
+- Frontend build passed; 30 Vitest tests passed.
+- Rust `cargo build` / `cargo test` passed (6 tests).
+
 ---
 
 ## 11. Current milestone
 
-**Phase 5 — complete.** Documentation outputs: project identity area (name, tagline, description, personality, palette, typography, logo refs, visual direction), editable product brief (14 sections with per-section regeneration via AI), development blueprint (14 sections), and export as Markdown and PDF. All preceding phases were approved by the user.
+**Phase 6 - complete.** Cloud & advanced: Supabase-backed cloud sync (config-driven, upsert-based) with content-hash conflict detection and user-resolved conflicts, exponential-backoff retry, offline edits via the local record model, and a full IndexedDB storage adapter for browser persistence selected by platform. Supabase tables/policies are provided in `supabase/schema.sql`; no live project was available, so the engine is verified against in-memory fakes. All preceding phases were approved by the user.
 
 ## 12. Known limitations
 
 - Identity editing supports the implemented fields; additional branding metadata (e.g. richer logo asset handling) may be extended in a later phase.
 - Brief/blueprint sections are created with empty content; full content authoring is manual (per-section regeneration is AI-assisted).
-- No inspiration library or cloud sync (Phase 6).
+- No inspiration library. Cloud sync is upsert-based (deletions do not propagate; no tombstones yet), and project identity records carry `updatedAt = 0` (identity has no timestamp column), so identity conflicts are hash-driven only. Live Supabase testing still needs a real project (URL + anon key) and applying `supabase/schema.sql`.
 - Rotation uses an axis-aligned bounding box for resize; resizing a rotated element is not rotation-aware.
 - Connectors bind to element centers; endpoint positions cannot be attached to specific edges yet.
 - No image processing (resize/compression) in Rust yet; full-size images are stored as-is.

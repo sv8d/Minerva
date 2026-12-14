@@ -1,6 +1,7 @@
 pub mod ai;
 pub mod canvas;
 pub mod commands;
+pub mod cloud;
 pub mod docs;
 pub mod models;
 

@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   ArrowUpRight,
   CircleHelp,
+  Cloud,
   Download,
   Eye,
   FileJson,
@@ -62,9 +63,11 @@ interface Props {
   aiOpen: boolean;
   onToggleDocs: () => void;
   docsOpen: boolean;
+  onToggleCloud: () => void;
+  cloudOpen: boolean;
 }
 
-export default function Toolbar({ projectName, boardName, onBack, onToggleLayers, onShowHelp, onToggleAI, aiOpen, onToggleDocs, docsOpen }: Props) {
+export default function Toolbar({ projectName, boardName, onBack, onToggleLayers, onShowHelp, onToggleAI, aiOpen, onToggleDocs, docsOpen, onToggleCloud, cloudOpen }: Props) {
   const [exportOpen, setExportOpen] = useState(false);
   const [selectionOnly, setSelectionOnly] = useState(false);
   const {
@@ -141,6 +144,7 @@ export default function Toolbar({ projectName, boardName, onBack, onToggleLayers
           <button onClick={toggleFocus} className={focus ? "active" : ""} title="Focus mode (F)"><Focus size={16} /> Focus</button>
           <button onClick={onToggleLayers} title="Layers"><Layers3 size={16} /> Layers</button>
           <button onClick={onToggleDocs} className={docsOpen ? "active" : ""} title="Product brief & blueprint"><FileText size={16} /> Docs</button>
+          <button onClick={onToggleCloud} className={cloudOpen ? "active" : ""} title="Cloud sync (Supabase)"><Cloud size={16} /> Cloud</button>
           <button onClick={togglePresentation} title="Presentation mode"><Eye size={16} /> Present</button>
           <button onClick={onShowHelp} title="Keyboard shortcuts"><CircleHelp size={16} /></button>
           <div className="m-export">
