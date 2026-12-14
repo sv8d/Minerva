@@ -8,6 +8,24 @@ export function worldToScreen(v: Viewport, wx: number, wy: number): Point {
   return { x: wx * v.zoom + v.x, y: wy * v.zoom + v.y };
 }
 
+export interface ScreenRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/** CSS-ready screen rectangle for a world-space bounds (for overlays). */
+export function toScreenRect(v: Viewport, b: Bounds): ScreenRect {
+  const origin = worldToScreen(v, b.x, b.y);
+  return {
+    left: origin.x,
+    top: origin.y,
+    width: b.w * v.zoom,
+    height: b.h * v.zoom,
+  };
+}
+
 export function elementBounds(el: CanvasElement): Bounds {
   return {
     x: Math.min(el.x, el.x + el.w),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { connectorAnchor, connectorLineBounds, normalizeConnectorSide, resizeElement, rotatedBounds, screenToWorld, unionBounds, worldToScreen } from "./geometry";
+import { connectorAnchor, connectorLineBounds, normalizeConnectorSide, resizeElement, rotatedBounds, screenToWorld, toScreenRect, unionBounds, worldToScreen } from "./geometry";
 import type { CanvasElement } from "./types";
 
 const viewport = { x: 120, y: -40, zoom: 1.6 };
@@ -125,6 +125,17 @@ describe("connectorAnchor", () => {
     expect(normalizeConnectorSide(undefined)).toBe("center");
     expect(connectorAnchor(el, "bogus")).toEqual({ x: 60, y: 45 });
     expect(connectorAnchor(el, undefined)).toEqual({ x: 60, y: 45 });
+  });
+});
+
+describe("toScreenRect", () => {
+  it("maps world bounds to CSS left/top/width/height", () => {
+    expect(toScreenRect(viewport, { x: 100, y: 50, w: 200, h: 80 })).toEqual({
+      left: 100 * 1.6 + 120,
+      top: 50 * 1.6 - 40,
+      width: 200 * 1.6,
+      height: 80 * 1.6,
+    });
   });
 });
 

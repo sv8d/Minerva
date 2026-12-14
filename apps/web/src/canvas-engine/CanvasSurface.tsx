@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useRef, useState, type DragEvent, type Mo
 import { convertFileSrc } from "@tauri-apps/api/core";
 import ConnectorLayer from "./ConnectorLayer";
 import ElementView from "./ElementView";
-import { screenToWorld, unionBoundsOf, rotatedBounds, connectorLineBounds, worldToScreen, rectsIntersect, resizeElement } from "./geometry";
+import { screenToWorld, unionBoundsOf, rotatedBounds, connectorLineBounds, toScreenRect, rectsIntersect, resizeElement } from "./geometry";
 import { useCanvas } from "./store";
 import type { Appearance, Bounds, CanvasElement, Point } from "./types";
 import { assetStore } from "../lib/api";
@@ -318,14 +318,7 @@ export default function CanvasSurface() {
     elements.filter((e) => selection.includes(e.id)),
     (el) => (el.type === "connector" ? connectorLineBounds(el, elements) : rotatedBounds(el))
   );
-  const screenBounds = selBounds
-    ? {
-        x: worldToScreen(viewport, selBounds.x, selBounds.y).x,
-        y: worldToScreen(viewport, selBounds.x, selBounds.y).y,
-        w: selBounds.w * viewport.zoom,
-        h: selBounds.h * viewport.zoom,
-      }
-    : null;
+  const screenRect = selBounds ? toScreenRect(viewport, selBounds) : null;
 
   const showChrome = !presentation;
 
@@ -367,18 +360,18 @@ export default function CanvasSurface() {
         ))}
       </div>
 
-      {showChrome && screenBounds && (
-        <div className="m-selection" style={{ ...screenBounds, pointerEvents: "none" }}>
+      {showChrome && screenRect && (
+        <div className="m-selection" style={{ ...screenRect, pointerEvents: "none" }}>
           {selected && selected.type !== "connector" && (
             <>
               <div
                 className="m-rotate-handle"
-                style={{ left: screenBounds.w / 2, top: -28, pointerEvents: "auto" }}
+                style={{ left: screenRect.width / 2, top: -28, pointerEvents: "auto" }}
                 onPointerDown={(e) => onRotatePointerDown(e, selected)}
               />
               {handles.map((handle) => {
-                const hx = handle.includes("w") ? 0 : handle.includes("e") ? screenBounds.w : screenBounds.w / 2;
-                const hy = handle.includes("n") ? 0 : handle.includes("s") ? screenBounds.h : screenBounds.h / 2;
+                const hx = handle.includes("w") ? 0 : handle.includes("e") ? screenRect.width : screenRect.width / 2;
+                const hy = handle.includes("n") ? 0 : handle.includes("s") ? screenRect.height : screenRect.height / 2;
                 return (
                   <div
                     key={handle}
