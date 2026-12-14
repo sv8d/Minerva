@@ -30,7 +30,7 @@ let baseUrl = "";
 beforeAll(async () => {
   server = createServer((req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
-    const match = url.pathname.match(/^\/rest\/v1\/([a-z_]+)$/);
+    const match = url.pathname.match(/^(?:\/rest\/v1)?\/([a-z_]+)$/);
     if (!match) {
       res.writeHead(404).end("{}");
       return;

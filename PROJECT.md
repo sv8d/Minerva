@@ -412,6 +412,14 @@ Notes:
 - Frontend build passed; 55 Vitest tests passed (7 new geometry tests, 2 new export connector tests, 1 perf smoke test).
 - Rust unchanged in this pass (`cargo test` still passes, 10 tests).
 
+### Live-stack verification (local Postgres + PostgREST)
+
+- Stood up the exact server stack Supabase runs — embedded PostgreSQL 19 + official PostgREST 12.2.0 Windows binary — applied `supabase/schema.sql`, created `authenticator`/`anon` roles with grants, and authenticated with a signed HS256 anon JWT.
+- New env-gated `live.test.ts` (`MINERVA_SUPABASE_URL` / `MINERVA_SUPABASE_ANON_KEY`; skipped in normal runs) verified upsert/fetch/delete and a full sync round-trip over real HTTP against that stack: **2/2 passed**.
+- Bug found and fixed by the live run: bare PostgREST mounts tables at the root while hosted Supabase uses the `/rest/v1` gateway prefix. `resolveRestBase()` now appends `/rest/v1` for hosted URLs, honors an explicit suffix, and uses bare local PostgREST at root (unit-tested).
+- Environment note: the Windows PostgREST binary needs `libpq.dll` on PATH (provided by the embedded Postgres binaries).
+- Verification: frontend build passed; 58 Vitest tests passed + 2 live tests skipped without env (2/2 passed with the stack up); Rust unchanged (10 tests).
+
 ---
 
 ## 11. Current milestone
@@ -422,7 +430,7 @@ Notes:
 
 - Identity editing supports the implemented fields; logo refs accept uploaded image assets (stored via `asset_store`) or manual paths/URLs, with thumbnails for local image files. Richer branding metadata may be extended later.
 - Brief/blueprint sections are created with empty content; full content authoring is manual (per-section regeneration is AI-assisted, and "Fill empty" bulk-generates all empty sections).
-- Cloud sync has no per-user accounts: everyone sharing a Supabase project sees the same dataset (scope access with RLS/auth policies). Project identity records carry `updatedAt = 0` (identity has no timestamp column), so identity conflicts are hash-driven only. Live Supabase testing still needs a real project (URL + anon key) and applying `supabase/schema.sql`.
+- Cloud sync has no per-user accounts: everyone sharing a Supabase project sees the same dataset (scope access with RLS/auth policies). Project identity records carry `updatedAt = 0` (identity has no timestamp column), so identity conflicts are hash-driven only. The transport is verified live against a local Postgres + PostgREST stack with `supabase/schema.sql` applied; using a hosted Supabase project still needs its URL + anon key entered in the Cloud panel (schema already provided).
 - Images are downscaled in Rust on store (longest edge capped at 2048px, re-encoded as PNG/JPEG/WebP); formats the `image` crate cannot decode are stored as-is.
 - PNG/PDF export renders board content as SVG→canvas; exact CSS appearance (e.g. texture) is approximated, and images added before Phase 3 without `assetPath` appear as placeholders.
 - Large-board data operations are profiled (see `perf.test.ts`: all core ops well under 10ms at 1500 elements), but DOM rendering of thousands of element nodes remains the practical ceiling (mitigated by memoized element rows); no Canvas2D/WebGL renderer yet.
@@ -432,5 +440,5 @@ Notes:
 
 ## 13. Next steps
 
-1. Verify cloud sync against a live Supabase project (apply `supabase/schema.sql`, set URL + anon key in the Cloud panel).
+1. Point cloud sync at a hosted Supabase project (apply `supabase/schema.sql` once, set URL + anon key in the Cloud panel) — the transport is already verified against a local Postgres + PostgREST stack.
 2. Update this document after each milestone.

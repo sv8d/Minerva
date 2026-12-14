@@ -225,8 +225,28 @@ interface SupabaseRow {
   updated_at: number;
 }
 
+/**
+ * Resolves the PostgREST base URL from user configuration.
+ * Hosted Supabase serves under /rest/v1; a bare local PostgREST mounts at
+ * the root. An explicit /rest/v1 suffix always wins.
+ */
+export function resolveRestBase(rawUrl: string): string {
+  const trimmed = rawUrl.replace(/\/+$/, "");
+  if (trimmed.endsWith("/rest/v1")) return trimmed;
+  try {
+    const parsed = new URL(trimmed);
+    const localHosts = ["localhost", "127.0.0.1", "::1", "[::1]"];
+    if (localHosts.includes(parsed.hostname) && (parsed.pathname === "" || parsed.pathname === "/")) {
+      return trimmed;
+    }
+  } catch {
+    // Not a parseable URL; fall through to the Supabase default.
+  }
+  return `${trimmed}/rest/v1`;
+}
+
 export function createSupabaseTransport(config: CloudConfigDto): CloudTransport {
-  const baseUrl = config.url.replace(/\/+$/, "");
+  const restBase = resolveRestBase(config.url);
   const headers = {
     apikey: config.anonKey,
     Authorization: `Bearer ${config.anonKey}`,
@@ -235,7 +255,7 @@ export function createSupabaseTransport(config: CloudConfigDto): CloudTransport 
 
   return {
     async fetchTable(table: SyncTable): Promise<RemoteRecord[]> {
-      const response = await fetch(`${baseUrl}/rest/v1/${table}?select=id,project_id,payload,hash,updated_at`, {
+      const response = await fetch(`${restBase}/${table}?select=id,project_id,payload,hash,updated_at`, {
         method: "GET",
         headers,
       });
@@ -263,7 +283,7 @@ export function createSupabaseTransport(config: CloudConfigDto): CloudTransport 
           hash: r.hash,
           updated_at: r.updatedAt,
         }));
-        const response = await fetch(`${baseUrl}/rest/v1/${table}`, {
+        const response = await fetch(`${restBase}/${table}`, {
           method: "POST",
           headers: { ...headers, Prefer: "resolution=merge-duplicates,return=minimal" },
           body: JSON.stringify(body),
@@ -279,7 +299,7 @@ export function createSupabaseTransport(config: CloudConfigDto): CloudTransport 
         const ids = ops.filter((o) => o.table === table).map((o) => o.id);
         if (ids.length === 0) continue;
         const filter = ids.map((id) => encodeURIComponent(id)).join(",");
-        const response = await fetch(`${baseUrl}/rest/v1/${table}?id=in.(${filter})`, {
+        const response = await fetch(`${restBase}/${table}?id=in.(${filter})`, {
           method: "DELETE",
           headers,
         });

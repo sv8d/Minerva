@@ -9,6 +9,7 @@ import {
   recordFrom,
   recordToBase,
   resolveConflict,
+  resolveRestBase,
   runSync,
   stableStringify,
   withRetry,
@@ -118,6 +119,23 @@ describe("stable hashing", () => {
 function baseMapOf(...records: SyncRecord[]): Map<string, BaseRecord> {
   return new Map(records.map((r) => [`${r.table}:${r.id}`, recordToBase(r)]));
 }
+
+describe("resolveRestBase", () => {
+  it("appends /rest/v1 for hosted Supabase URLs", () => {
+    expect(resolveRestBase("https://abc.supabase.co")).toBe("https://abc.supabase.co/rest/v1");
+    expect(resolveRestBase("https://abc.supabase.co/")).toBe("https://abc.supabase.co/rest/v1");
+  });
+
+  it("keeps an explicit /rest/v1 suffix", () => {
+    expect(resolveRestBase("https://abc.supabase.co/rest/v1")).toBe("https://abc.supabase.co/rest/v1");
+    expect(resolveRestBase("https://abc.supabase.co/rest/v1/")).toBe("https://abc.supabase.co/rest/v1");
+  });
+
+  it("uses bare local PostgREST at the root", () => {
+    expect(resolveRestBase("http://127.0.0.1:33000")).toBe("http://127.0.0.1:33000");
+    expect(resolveRestBase("http://localhost:3000/")).toBe("http://localhost:3000");
+  });
+});
 
 describe("planSync", () => {
   it("pushes local-only records and pulls remote-only records", () => {
