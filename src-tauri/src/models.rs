@@ -126,6 +126,19 @@ pub struct CloudConfigDto {
 
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
 #[serde(rename_all = "camelCase")]
+pub struct LibraryItemDto {
+    pub id: String,
+    pub project_id: Option<String>,
+    pub kind: String,
+    pub title: String,
+    pub url: Option<String>,
+    pub asset_path: Option<String>,
+    pub tags: String,
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+#[serde(rename_all = "camelCase")]
 pub struct DocDto {
     pub id: String,
     pub project_id: String,

@@ -3,6 +3,7 @@ pub mod canvas;
 pub mod commands;
 pub mod cloud;
 pub mod docs;
+pub mod library;
 pub mod models;
 
 pub struct AppState {
@@ -86,6 +87,10 @@ mod tests {
                 .fetch_one(&db)
                 .await
                 .unwrap();
+            let (library,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM library_items")
+                .fetch_one(&db)
+                .await
+                .unwrap();
             assert_eq!(projects, 0);
             assert_eq!(boards, 0);
             assert_eq!(elements, 0);
@@ -95,6 +100,7 @@ mod tests {
             assert_eq!(decisions, 0);
             assert_eq!(identity, 0);
             assert_eq!(doc_rows, 0);
+            assert_eq!(library, 0);
         });
     }
 }

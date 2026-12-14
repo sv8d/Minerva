@@ -154,6 +154,22 @@ pub async fn identity_set(
 }
 
 #[command]
+pub async fn identity_delete(
+    state: State<'_, AppState>,
+    project_id: String,
+) -> Result<(), String> {
+    let db = state.db.clone();
+    let mut conn = db.acquire().await.map_err(|e| e.to_string())?;
+    ensure_project_exists(&mut *conn, &project_id).await?;
+    sqlx::query("DELETE FROM project_identity WHERE project_id = ?1")
+        .bind(&project_id)
+        .execute(&mut *conn)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[command]
 pub async fn doc_list(
     state: State<'_, AppState>,
     project_id: String,

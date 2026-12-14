@@ -73,6 +73,9 @@ describe("IndexedDbAdapter", () => {
     expect(identity?.name).toBe("Aurora");
     expect(identity?.palette[0].hex).toBe("#c2410c");
 
+    await adapter.deleteIdentity(projectId);
+    expect(await adapter.getIdentity(projectId)).toBeNull();
+
     const docId = uniq("doc");
     await adapter.putDoc({ id: docId, projectId, kind: "brief", title: "Overview", content: "# Hi", updatedAt: 3 });
     const docs = await adapter.listDocs(projectId);

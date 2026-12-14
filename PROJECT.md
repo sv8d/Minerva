@@ -377,6 +377,17 @@ Notes:
 - Frontend build passed; 30 Vitest tests passed.
 - Rust `cargo build` / `cargo test` passed (6 tests).
 
+### Post-Phase-6 follow-ups (tombstones, app icon, inspiration library)
+
+- **Sync deletion tombstones**: `planSync` now compares base records too — a record missing locally (unchanged remotely) pushes a delete; missing remotely (unchanged locally) pulls a delete; delete-vs-edit surfaces as a conflict for manual resolution. `CloudTransport.deleteRecords` issues PostgREST `DELETE ... ?id=in.(...)`. Base persistence moved to v2 (`minerva.sync.base.v2`, entries carry `{hash, projectId, boardId}`) with v1 migration. `identity_delete` command + adapter `deleteIdentity` added. 6 new sync tests (16 total in `sync.test.ts`).
+- **Designed app icon**: cream block-"M" monogram on the MINERVA terracotta (`#c2410c`) rounded square, generated at 16–512px into `src-tauri/icons/icon.ico` (replacing the placeholder).
+- **Inspiration library** (`apps/web/src/features/library/`, migration `005_library.sql`): `library_items` (kind `image | link | note`, title, url, asset_path, JSON `tags`, optional `project_id` scope — null means global). Commands `library_list` (project items + globals), `library_add`, `library_delete`. `LibraryPanel` (toolbar "Library" toggle) supports adding items (image upload via `assetStore`), lists thumbnails/tags, deletes items, and drops items onto the board at the viewport center (`libraryItemToInsert` mapping: image → image element, link → web reference, note → sticky note). 5 new Vitest tests.
+
+### Follow-up verification
+
+- Frontend build passed; 41 Vitest tests passed.
+- Rust `cargo build` / `cargo test` passed (6 tests, incl. `library_items` migration assertion).
+
 ---
 
 ## 11. Current milestone
@@ -387,18 +398,17 @@ Notes:
 
 - Identity editing supports the implemented fields; additional branding metadata (e.g. richer logo asset handling) may be extended in a later phase.
 - Brief/blueprint sections are created with empty content; full content authoring is manual (per-section regeneration is AI-assisted).
-- No inspiration library. Cloud sync is upsert-based (deletions do not propagate; no tombstones yet), and project identity records carry `updatedAt = 0` (identity has no timestamp column), so identity conflicts are hash-driven only. Live Supabase testing still needs a real project (URL + anon key) and applying `supabase/schema.sql`.
+- Cloud sync has no per-user accounts: everyone sharing a Supabase project sees the same dataset (scope access with RLS/auth policies). Project identity records carry `updatedAt = 0` (identity has no timestamp column), so identity conflicts are hash-driven only. Live Supabase testing still needs a real project (URL + anon key) and applying `supabase/schema.sql`.
 - Rotation uses an axis-aligned bounding box for resize; resizing a rotated element is not rotation-aware.
 - Connectors bind to element centers; endpoint positions cannot be attached to specific edges yet.
 - No image processing (resize/compression) in Rust yet; full-size images are stored as-is.
 - PNG/PDF export renders board content as SVG→canvas; exact CSS appearance (e.g. texture) is approximated, and images added before Phase 3 without `assetPath` appear as placeholders.
 - Large-board performance has been improved with memoized element rows, but no formal profiling has been done yet.
 - TS ↔ Rust domain types are mirrored manually (no codegen yet).
-- Placeholder app icon used for the Windows resource (a proper MINERVA icon should be designed before release).
 - `postcss.config.js` is present as a workaround for a Vite CSS config-resolution issue in this environment.
 - No logging framework yet; a single startup `eprintln!` reports the DB path.
 
 ## 13. Next steps
 
-1. Replace the placeholder icon with a designed MINERVA app icon.
+1. Verify cloud sync against a live Supabase project (apply `supabase/schema.sql`, set URL + anon key in the Cloud panel).
 2. Update this document after each milestone.

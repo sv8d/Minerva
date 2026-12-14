@@ -7,11 +7,14 @@ import {
   hashValue,
   planSync,
   recordFrom,
+  recordToBase,
   resolveConflict,
   runSync,
   stableStringify,
   withRetry,
+  type BaseRecord,
   type CloudTransport,
+  type DeleteOp,
   type RemoteRecord,
   type SyncRecord,
 } from "./sync";
@@ -54,6 +57,7 @@ class FakeAdapter implements IStorageAdapter {
   async replaceElements(boardId: string, elements: ElementDto[]) { this.elements.set(boardId, elements); }
   async getIdentity(projectId: string) { return this.identities.get(projectId) ?? null; }
   async putIdentity(projectId: string, i: ProjectIdentityDto) { this.identities.set(projectId, i); }
+  async deleteIdentity(projectId: string) { this.identities.delete(projectId); }
   async listDocs(projectId: string) { return this.docs.get(projectId) ?? []; }
   async putDoc(doc: DocDto) {
     const list = (this.docs.get(doc.projectId) ?? []).filter((d) => d.id !== doc.id);
@@ -82,6 +86,16 @@ class FakeTransport implements CloudTransport {
     }
   }
 
+  async deleteRecords(ops: DeleteOp[]): Promise<void> {
+    for (const op of ops) {
+      this.store.delete(`${op.table}:${op.id}`);
+    }
+  }
+
+  deleteRemote(table: string, id: string) {
+    this.store.delete(`${table}:${id}`);
+  }
+
   seedRemote(record: SyncRecord) {
     this.store.set(`${record.table}:${record.id}`, {
       table: record.table, id: record.id, projectId: record.projectId,
@@ -101,6 +115,10 @@ describe("stable hashing", () => {
   });
 });
 
+function baseMapOf(...records: SyncRecord[]): Map<string, BaseRecord> {
+  return new Map(records.map((r) => [`${r.table}:${r.id}`, recordToBase(r)]));
+}
+
 describe("planSync", () => {
   it("pushes local-only records and pulls remote-only records", () => {
     const local = [recordFrom("projects", "p1", "p1", makeProject("p1", "A", 10), 10)];
@@ -115,7 +133,7 @@ describe("planSync", () => {
     const base = recordFrom("projects", "p1", "p1", makeProject("p1", "A", 10), 10);
     const local = [base];
     const remote = [recordFrom("projects", "p1", "p1", makeProject("p1", "A2", 20), 20)];
-    const plan = planSync(local, remote, new Map([[`${base.table}:${base.id}`, base.hash]]));
+    const plan = planSync(local, remote, baseMapOf(base));
     expect(plan.pull).toHaveLength(1);
     expect(plan.conflicts).toHaveLength(0);
   });
@@ -124,7 +142,7 @@ describe("planSync", () => {
     const base = recordFrom("projects", "p1", "p1", makeProject("p1", "A", 10), 10);
     const local = [recordFrom("projects", "p1", "p1", makeProject("p1", "Local", 20), 20)];
     const remote = [recordFrom("projects", "p1", "p1", makeProject("p1", "Remote", 30), 30)];
-    const plan = planSync(local, remote, new Map([[`${base.table}:${base.id}`, base.hash]]));
+    const plan = planSync(local, remote, baseMapOf(base));
     expect(plan.conflicts).toHaveLength(1);
     expect(plan.push).toHaveLength(0);
     expect(plan.pull).toHaveLength(0);
@@ -193,7 +211,7 @@ describe("runSync end to end (fake adapter + transport)", () => {
     const conflict = third.conflicts[0];
     const nextBase = await resolveConflict(adapter, transport, conflict, "remote", third.baseHashes, { attempts: 1, baseDelayMs: 0 });
     expect(adapter.projects.get("p1")?.name).toBe("Aurora Cloud");
-    expect(nextBase.get(conflict.key)).toBe(conflict.remote.hash);
+    expect(nextBase.get(conflict.key)?.hash).toBe(conflict.remote!.hash);
 
     // Resolve with local (fresh conflict) -> cloud takes the local version.
     const localRec = recordFrom("projects", "p1", "p1", makeProject("p1", "Aurora Final", 50), 50);
@@ -218,5 +236,79 @@ describe("runSync end to end (fake adapter + transport)", () => {
     const records = await buildLocalRecords(adapter);
     const tables = records.map((r) => r.table).sort();
     expect(tables).toEqual(["boards", "docs", "elements", "project_identity", "projects"]);
+  });
+});
+
+describe("planSync deletions (tombstones)", () => {
+  it("propagates a local deletion when the remote side is unchanged", () => {
+    const base = recordFrom("projects", "p1", "p1", makeProject("p1", "A", 10), 10);
+    const plan = planSync([], [base], baseMapOf(base));
+    expect(plan.pushDeletes).toHaveLength(1);
+    expect(plan.pushDeletes[0].id).toBe("p1");
+    expect(plan.baseUpdates.has("projects:p1")).toBe(false);
+    expect(plan.conflicts).toHaveLength(0);
+  });
+
+  it("accepts a remote deletion when the local side is unchanged", () => {
+    const base = recordFrom("projects", "p1", "p1", makeProject("p1", "A", 10), 10);
+    const plan = planSync([base], [], baseMapOf(base));
+    expect(plan.pullDeletes).toHaveLength(1);
+    expect(plan.baseUpdates.has("projects:p1")).toBe(false);
+  });
+
+  it("flags delete-vs-edit as a conflict", () => {
+    const base = recordFrom("projects", "p1", "p1", makeProject("p1", "A", 10), 10);
+    const edited = recordFrom("projects", "p1", "p1", makeProject("p1", "Edited", 20), 20);
+    const plan = planSync([edited], [], baseMapOf(base));
+    expect(plan.conflicts).toHaveLength(1);
+    expect(plan.conflicts[0].remote).toBeNull();
+    expect(plan.conflicts[0].local?.id).toBe("p1");
+    expect(plan.pullDeletes).toHaveLength(0);
+  });
+});
+
+describe("runSync deletions end to end", () => {
+  it("propagates a local delete to the transport and forgets the base", async () => {
+    const adapter = new FakeAdapter();
+    adapter.projects.set("p1", makeProject("p1", "Aurora", 10));
+    const transport = new FakeTransport();
+    const first = await runSync(adapter, transport, new Map(), { attempts: 1, baseDelayMs: 0 });
+    expect(first.pushed).toBe(1);
+
+    await adapter.deleteProject("p1");
+    const second = await runSync(adapter, transport, first.baseHashes, { attempts: 1, baseDelayMs: 0 });
+    expect(second.pushedDeletes).toBe(1);
+    expect(transport.store.has("projects:p1")).toBe(false);
+    expect(second.baseHashes.has("projects:p1")).toBe(false);
+  });
+
+  it("applies a remote delete locally", async () => {
+    const adapter = new FakeAdapter();
+    adapter.projects.set("p1", makeProject("p1", "Aurora", 10));
+    const transport = new FakeTransport();
+    const first = await runSync(adapter, transport, new Map(), { attempts: 1, baseDelayMs: 0 });
+
+    transport.deleteRemote("projects", "p1");
+    const second = await runSync(adapter, transport, first.baseHashes, { attempts: 1, baseDelayMs: 0 });
+    expect(second.pulledDeletes).toBe(1);
+    expect(adapter.projects.has("p1")).toBe(false);
+  });
+
+  it("surfaces delete-vs-edit and resolves it", async () => {
+    const adapter = new FakeAdapter();
+    adapter.projects.set("p1", makeProject("p1", "Aurora", 10));
+    const transport = new FakeTransport();
+    const first = await runSync(adapter, transport, new Map(), { attempts: 1, baseDelayMs: 0 });
+
+    adapter.projects.set("p1", makeProject("p1", "Aurora Edited", 20));
+    transport.deleteRemote("projects", "p1");
+    const second = await runSync(adapter, transport, first.baseHashes, { attempts: 1, baseDelayMs: 0 });
+    expect(second.conflicts).toHaveLength(1);
+    expect(second.conflicts[0].remote).toBeNull();
+    expect(adapter.projects.has("p1")).toBe(true);
+
+    const nextBase = await resolveConflict(adapter, transport, second.conflicts[0], "remote", second.baseHashes, { attempts: 1, baseDelayMs: 0 });
+    expect(adapter.projects.has("p1")).toBe(false);
+    expect(nextBase.has("projects:p1")).toBe(false);
   });
 });

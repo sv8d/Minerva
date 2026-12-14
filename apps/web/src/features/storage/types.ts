@@ -12,6 +12,7 @@ export interface IStorageAdapter {
   replaceElements(boardId: string, elements: ElementDto[]): Promise<void>;
   getIdentity(projectId: string): Promise<ProjectIdentityDto | null>;
   putIdentity(projectId: string, identity: ProjectIdentityDto): Promise<void>;
+  deleteIdentity(projectId: string): Promise<void>;
   listDocs(projectId: string): Promise<DocDto[]>;
   putDoc(doc: DocDto): Promise<void>;
   deleteDoc(projectId: string, id: string): Promise<void>;

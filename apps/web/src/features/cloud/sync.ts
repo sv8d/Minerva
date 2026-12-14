@@ -27,15 +27,31 @@ export interface Conflict {
   key: string;
   table: SyncTable;
   id: string;
-  local: SyncRecord;
-  remote: SyncRecord;
+  /** Null when that side deleted the record (delete-vs-edit conflict). */
+  local: SyncRecord | null;
+  remote: SyncRecord | null;
+}
+
+export interface BaseRecord {
+  hash: string;
+  projectId: string | null;
+  boardId: string | null;
+}
+
+export interface DeleteOp {
+  table: SyncTable;
+  id: string;
+  projectId: string | null;
+  boardId: string | null;
 }
 
 export interface SyncPlan {
   push: SyncRecord[];
   pull: SyncRecord[];
+  pushDeletes: DeleteOp[];
+  pullDeletes: DeleteOp[];
   conflicts: Conflict[];
-  baseUpdates: Map<string, string>;
+  baseUpdates: Map<string, BaseRecord>;
 }
 
 export function stableStringify(value: unknown): string {
@@ -90,55 +106,87 @@ export async function buildLocalRecords(adapter: IStorageAdapter): Promise<SyncR
   return records;
 }
 
+export function recordToBase(record: SyncRecord): BaseRecord {
+  return {
+    hash: record.hash,
+    projectId: record.projectId,
+    boardId: record.table === "elements" ? ((record.payload as ElementDto).boardId ?? null) : null,
+  };
+}
+
+export function deleteOpFor(record: SyncRecord): DeleteOp {
+  const base = recordToBase(record);
+  return { table: record.table, id: record.id, projectId: base.projectId, boardId: base.boardId };
+}
+
 export function planSync(
   local: SyncRecord[],
   remote: SyncRecord[],
-  baseHashes: Map<string, string>
+  bases: Map<string, BaseRecord>
 ): SyncPlan {
   const localByKey = new Map(local.map((r) => [recordKey(r.table, r.id), r]));
   const remoteByKey = new Map(remote.map((r) => [recordKey(r.table, r.id), r]));
-  const keys = new Set<string>([...localByKey.keys(), ...remoteByKey.keys()]);
+  const keys = new Set<string>([...localByKey.keys(), ...remoteByKey.keys(), ...bases.keys()]);
   const push: SyncRecord[] = [];
   const pull: SyncRecord[] = [];
+  const pushDeletes: DeleteOp[] = [];
+  const pullDeletes: DeleteOp[] = [];
   const conflicts: Conflict[] = [];
-  const baseUpdates = new Map(baseHashes);
+  const baseUpdates = new Map(bases);
 
   for (const key of keys) {
     const l = localByKey.get(key);
     const r = remoteByKey.get(key);
-    const base = baseHashes.get(key);
+    const base = bases.get(key);
 
-    if (l && r && l.hash === r.hash) {
-      baseUpdates.set(key, l.hash);
-      continue;
-    }
-    if (l && base !== undefined && l.hash === base && r) {
-      pull.push(r);
-      baseUpdates.set(key, r.hash);
-      continue;
-    }
-    if (r && base !== undefined && r.hash === base && l) {
-      push.push(l);
-      baseUpdates.set(key, l.hash);
-      continue;
-    }
-    if (l && !r) {
-      push.push(l);
-      baseUpdates.set(key, l.hash);
-      continue;
-    }
-    if (r && !l) {
-      pull.push(r);
-      baseUpdates.set(key, r.hash);
-      continue;
-    }
     if (l && r) {
-      conflicts.push({ key, table: l.table, id: l.id, local: l, remote: r });
+      if (l.hash === r.hash) {
+        baseUpdates.set(key, recordToBase(l));
+      } else if (base && l.hash === base.hash) {
+        pull.push(r);
+        baseUpdates.set(key, recordToBase(r));
+      } else if (base && r.hash === base.hash) {
+        push.push(l);
+        baseUpdates.set(key, recordToBase(l));
+      } else {
+        conflicts.push({ key, table: l.table, id: l.id, local: l, remote: r });
+      }
       continue;
     }
+
+    if (l && !r) {
+      if (base && l.hash === base.hash) {
+        // Unchanged locally, gone remotely: accept the remote deletion.
+        pullDeletes.push({ table: l.table, id: l.id, projectId: base.projectId, boardId: base.boardId });
+        baseUpdates.delete(key);
+      } else if (base) {
+        conflicts.push({ key, table: l.table, id: l.id, local: l, remote: null });
+      } else {
+        push.push(l);
+        baseUpdates.set(key, recordToBase(l));
+      }
+      continue;
+    }
+
+    if (!l && r) {
+      if (base && r.hash === base.hash) {
+        // Unchanged remotely, gone locally: propagate the local deletion.
+        pushDeletes.push({ table: r.table, id: r.id, projectId: base.projectId, boardId: base.boardId });
+        baseUpdates.delete(key);
+      } else if (base) {
+        conflicts.push({ key, table: r.table, id: r.id, local: null, remote: r });
+      } else {
+        pull.push(r);
+        baseUpdates.set(key, recordToBase(r));
+      }
+      continue;
+    }
+
+    // Gone from both sides: just forget the base entry.
+    baseUpdates.delete(key);
   }
 
-  return { push, pull, conflicts, baseUpdates };
+  return { push, pull, pushDeletes, pullDeletes, conflicts, baseUpdates };
 }
 
 export interface RetryOptions {
@@ -166,6 +214,7 @@ export async function withRetry<T>(fn: () => Promise<T>, options: RetryOptions =
 export interface CloudTransport {
   fetchTable(table: SyncTable): Promise<RemoteRecord[]>;
   upsertRecords(records: SyncRecord[]): Promise<void>;
+  deleteRecords(ops: DeleteOp[]): Promise<void>;
 }
 
 interface SupabaseRow {
@@ -224,6 +273,21 @@ export function createSupabaseTransport(config: CloudConfigDto): CloudTransport 
         }
       }
     },
+
+    async deleteRecords(ops: DeleteOp[]): Promise<void> {
+      for (const table of SYNC_TABLES) {
+        const ids = ops.filter((o) => o.table === table).map((o) => o.id);
+        if (ids.length === 0) continue;
+        const filter = ids.map((id) => encodeURIComponent(id)).join(",");
+        const response = await fetch(`${baseUrl}/rest/v1/${table}?id=in.(${filter})`, {
+          method: "DELETE",
+          headers,
+        });
+        if (!response.ok) {
+          throw new Error(`Supabase delete ${table} failed: HTTP ${response.status} ${await response.text()}`.slice(0, 400));
+        }
+      }
+    },
   };
 }
 
@@ -273,17 +337,44 @@ export async function applyPull(adapter: IStorageAdapter, records: SyncRecord[])
   }
 }
 
+export async function applyPullDeletes(adapter: IStorageAdapter, ops: DeleteOp[]): Promise<void> {
+  for (const op of ops) {
+    switch (op.table) {
+      case "projects":
+        await adapter.deleteProject(op.id);
+        break;
+      case "boards":
+        await adapter.deleteBoard(op.id);
+        break;
+      case "docs":
+        if (op.projectId) await adapter.deleteDoc(op.projectId, op.id);
+        break;
+      case "project_identity":
+        await adapter.deleteIdentity(op.id);
+        break;
+      case "elements":
+        if (op.boardId) {
+          const existing = await adapter.listElements(op.boardId);
+          await adapter.replaceElements(op.boardId, existing.filter((e) => e.id !== op.id));
+        }
+        break;
+    }
+  }
+}
+
 export interface SyncOutcome {
   pushed: number;
   pulled: number;
+  pushedDeletes: number;
+  pulledDeletes: number;
   conflicts: Conflict[];
-  baseHashes: Map<string, string>;
+  baseHashes: Map<string, BaseRecord>;
 }
 
 export async function runSync(
   adapter: IStorageAdapter,
   transport: CloudTransport,
-  baseHashes: Map<string, string>,
+  baseHashes: Map<string, BaseRecord>,
   retryOptions: RetryOptions = {}
 ): Promise<SyncOutcome> {
   const local = await buildLocalRecords(adapter);
@@ -296,10 +387,18 @@ export async function runSync(
   if (plan.pull.length > 0) {
     await applyPull(adapter, plan.pull);
   }
+  if (plan.pushDeletes.length > 0) {
+    await withRetry(() => transport.deleteRecords(plan.pushDeletes), retryOptions);
+  }
+  if (plan.pullDeletes.length > 0) {
+    await applyPullDeletes(adapter, plan.pullDeletes);
+  }
 
   return {
     pushed: plan.push.length,
     pulled: plan.pull.length,
+    pushedDeletes: plan.pushDeletes.length,
+    pulledDeletes: plan.pullDeletes.length,
     conflicts: plan.conflicts,
     baseHashes: plan.baseUpdates,
   };
@@ -310,37 +409,74 @@ export async function resolveConflict(
   transport: CloudTransport,
   conflict: Conflict,
   choice: "local" | "remote",
-  baseHashes: Map<string, string>,
+  baseHashes: Map<string, BaseRecord>,
   retryOptions: RetryOptions = {}
-): Promise<Map<string, string>> {
+): Promise<Map<string, BaseRecord>> {
   const nextBase = new Map(baseHashes);
   if (choice === "local") {
-    await withRetry(() => transport.upsertRecords([conflict.local]), retryOptions);
-    nextBase.set(conflict.key, conflict.local.hash);
+    if (conflict.local) {
+      await withRetry(() => transport.upsertRecords([conflict.local!]), retryOptions);
+      nextBase.set(conflict.key, recordToBase(conflict.local));
+    } else if (conflict.remote) {
+      const op = deleteOpFor(conflict.remote);
+      await withRetry(() => transport.deleteRecords([op]), retryOptions);
+      nextBase.delete(conflict.key);
+    }
   } else {
-    await applyPull(adapter, [conflict.remote]);
-    nextBase.set(conflict.key, conflict.remote.hash);
+    if (conflict.remote) {
+      await applyPull(adapter, [conflict.remote]);
+      nextBase.set(conflict.key, recordToBase(conflict.remote));
+    } else if (conflict.local) {
+      await applyPullDeletes(adapter, [deleteOpFor(conflict.local)]);
+      nextBase.delete(conflict.key);
+    }
   }
   return nextBase;
 }
 
-// --- Base-hash persistence (browser localStorage; guarded for non-browser envs) ---
+// --- Base-record persistence (browser localStorage; guarded for non-browser envs) ---
 
-const BASE_KEY = "minerva.sync.base.v1";
+const BASE_KEY = "minerva.sync.base.v2";
+const BASE_KEY_V1 = "minerva.sync.base.v1";
 
-export function loadBaseHashes(): Map<string, string> {
+function toBaseRecord(key: string, value: unknown): BaseRecord | null {
+  if (typeof value === "string") {
+    // v1 entries stored only the hash; project/board context is unknown and
+    // gets filled in by the next sync pass for surviving records.
+    void key;
+    return { hash: value, projectId: null, boardId: null };
+  }
+  if (value && typeof value === "object") {
+    const obj = value as Partial<BaseRecord>;
+    if (typeof obj.hash === "string") {
+      return {
+        hash: obj.hash,
+        projectId: typeof obj.projectId === "string" ? obj.projectId : null,
+        boardId: typeof obj.boardId === "string" ? obj.boardId : null,
+      };
+    }
+  }
+  return null;
+}
+
+export function loadBaseHashes(): Map<string, BaseRecord> {
   try {
     if (typeof localStorage === "undefined") return new Map();
-    const raw = localStorage.getItem(BASE_KEY);
+    const raw = localStorage.getItem(BASE_KEY) ?? localStorage.getItem(BASE_KEY_V1);
     if (!raw) return new Map();
-    const parsed = JSON.parse(raw) as Record<string, string>;
-    return new Map(Object.entries(parsed));
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const result = new Map<string, BaseRecord>();
+    for (const [key, value] of Object.entries(parsed)) {
+      const base = toBaseRecord(key, value);
+      if (base) result.set(key, base);
+    }
+    return result;
   } catch {
     return new Map();
   }
 }
 
-export function saveBaseHashes(hashes: Map<string, string>): void {
+export function saveBaseHashes(hashes: Map<string, BaseRecord>): void {
   try {
     if (typeof localStorage === "undefined") return;
     localStorage.setItem(BASE_KEY, JSON.stringify(Object.fromEntries(hashes)));

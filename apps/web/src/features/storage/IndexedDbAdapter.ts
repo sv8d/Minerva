@@ -128,6 +128,10 @@ export class IndexedDbAdapter implements IStorageAdapter {
     await withStore("identity", "readwrite", (s) => requestToPromise(s.put({ projectId, identity })));
   }
 
+  async deleteIdentity(projectId: string): Promise<void> {
+    await withStore("identity", "readwrite", (s) => requestToPromise(s.delete(projectId)));
+  }
+
   async listDocs(projectId: string): Promise<DocDto[]> {
     return withStore("docs", "readonly", (s) =>
       requestToPromise(s.index("byProject").getAll(projectId) as IDBRequest<DocDto[]>)

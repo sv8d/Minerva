@@ -8,6 +8,7 @@ import {
   resolveConflict,
   runSync,
   saveBaseHashes,
+  type BaseRecord,
   type Conflict,
 } from "./sync";
 
@@ -27,7 +28,7 @@ export default function CloudPanel() {
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [conflicts, setConflicts] = useState<Conflict[]>([]);
-  const [baseHashes, setBaseHashes] = useState<Map<string, string>>(new Map());
+  const [baseHashes, setBaseHashes] = useState<Map<string, BaseRecord>>(new Map());
 
   useEffect(() => {
     void (async () => {
@@ -45,7 +46,7 @@ export default function CloudPanel() {
     })();
   }, []);
 
-  const persistBase = (hashes: Map<string, string>) => {
+  const persistBase = (hashes: Map<string, BaseRecord>) => {
     setBaseHashes(hashes);
     saveBaseHashes(hashes);
   };
@@ -69,7 +70,7 @@ export default function CloudPanel() {
       persistBase(outcome.baseHashes);
       setConflicts(outcome.conflicts);
       setStatus(
-        `Sync complete: pushed ${outcome.pushed}, pulled ${outcome.pulled}, conflicts ${outcome.conflicts.length}.`
+        `Sync complete: pushed ${outcome.pushed}, pulled ${outcome.pulled}, deleted ${outcome.pushedDeletes + outcome.pulledDeletes}, conflicts ${outcome.conflicts.length}.`
       );
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -111,8 +112,8 @@ export default function CloudPanel() {
       <button className="ai-generate" onClick={() => void saveConfig()}><Save size={13} /> Save settings</button>
       <p className="c-note">
         The anon key is a public client key — protect rows with Row Level Security policies.
-        Create the tables with <code>supabase/schema.sql</code> from the repo. Sync is upsert-based
-        (no deletions); conflicts always ask you.
+        Create the tables with <code>supabase/schema.sql</code> from the repo. Deletions propagate
+        (tombstones); conflicts always ask you.
       </p>
 
       <button className="ai-generate" disabled={!configured || busy} onClick={() => void syncNow()}>
@@ -133,8 +134,8 @@ export default function CloudPanel() {
           {conflicts.map((conflict) => (
             <div key={conflict.key} className="c-conflict">
               <strong>{conflict.table} · {conflict.id}</strong>
-              <small>Local: {summarize(conflict.local.payload)}</small>
-              <small>Remote: {summarize(conflict.remote.payload)}</small>
+              <small>Local: {conflict.local ? summarize(conflict.local.payload) : "(deleted locally)"}</small>
+              <small>Remote: {conflict.remote ? summarize(conflict.remote.payload) : "(deleted remotely)"}</small>
               <div className="ai-actions">
                 <button disabled={busy} onClick={() => void choose(conflict, "local")}>Use local</button>
                 <button disabled={busy} onClick={() => void choose(conflict, "remote")}>Use remote</button>

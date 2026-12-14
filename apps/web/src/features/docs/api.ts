@@ -41,6 +41,10 @@ export async function identitySet(projectId: string, identity: ProjectIdentityDt
   return invoke("identity_set", { projectId, identity });
 }
 
+export async function identityDelete(projectId: string): Promise<void> {
+  return invoke("identity_delete", { projectId });
+}
+
 export async function docList(projectId: string): Promise<DocDto[]> {
   return invoke("doc_list", { projectId });
 }

@@ -8,6 +8,7 @@ import { useMinerva } from "../../state/store";
 import AIPanel from "../ai/AIPanel";
 import CloudPanel from "../cloud/CloudPanel";
 import DocsPanel from "../docs/DocsPanel";
+import LibraryPanel from "../library/LibraryPanel";
 import LayersPanel from "./LayersPanel";
 import Minimap from "./Minimap";
 import PropertyPanel from "./PropertyPanel";
@@ -70,6 +71,7 @@ export default function CanvasWorkspace({ projectId, boardId }: Props) {
   const [showLayers, setShowLayers] = useState(false);
   const [showDocs, setShowDocs] = useState(false);
   const [showCloud, setShowCloud] = useState(false);
+  const [showLibrary, setShowLibrary] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
   const [showAI, setShowAI] = useState(false);
   const saveTimer = useRef<number | null>(null);
@@ -164,6 +166,8 @@ export default function CanvasWorkspace({ projectId, boardId }: Props) {
         docsOpen={showDocs}
         onToggleCloud={() => setShowCloud((v) => !v)}
         cloudOpen={showCloud}
+        onToggleLibrary={() => setShowLibrary((v) => !v)}
+        libraryOpen={showLibrary}
       />
       <CanvasSurface />
       {!showAI && <PropertyPanel />}
@@ -171,6 +175,7 @@ export default function CanvasWorkspace({ projectId, boardId }: Props) {
       {showLayers && <LayersPanel />}
       {showDocs && <DocsPanel projectId={projectId} />}
       {showCloud && <CloudPanel />}
+      {showLibrary && <LibraryPanel projectId={projectId} />}
       <Minimap />
 
       {showHelp && (

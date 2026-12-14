@@ -15,6 +15,7 @@ import {
   docDelete,
   docList,
   docSave,
+  identityDelete,
   identityGet,
   identitySet,
   type DocDto,
@@ -61,6 +62,10 @@ export class TauriAdapter implements IStorageAdapter {
 
   putIdentity(projectId: string, identity: ProjectIdentityDto): Promise<void> {
     return identitySet(projectId, identity);
+  }
+
+  deleteIdentity(projectId: string): Promise<void> {
+    return identityDelete(projectId);
   }
 
   listDocs(projectId: string): Promise<DocDto[]> {
