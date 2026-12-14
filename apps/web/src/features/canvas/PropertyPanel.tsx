@@ -1,5 +1,6 @@
 import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignStartHorizontal, AlignStartVertical, ArrowDownToLine, ArrowUpToLine, Copy, Group, Trash2, Ungroup } from "lucide-react";
 import { useCanvas } from "../../canvas-engine/store";
+import { CONNECTOR_SIDES, normalizeConnectorSide } from "../../canvas-engine/geometry";
 import type { CanvasElement } from "../../canvas-engine/types";
 
 function str(value: unknown, fallback = ""): string {
@@ -118,6 +119,20 @@ export default function PropertyPanel() {
                   <option value="">Free end</option>
                   {elements.filter((x) => x.id !== el.id).map((x) => (
                     <option key={x.id} value={x.id}>{x.type} · {x.id.slice(-6)}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="m-full">From side
+                <select value={normalizeConnectorSide(el.data.fromSide)} onChange={(e) => { patchData("fromSide", e.target.value); commit(); }}>
+                  {CONNECTOR_SIDES.map((side) => (
+                    <option key={side} value={side}>{side}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="m-full">To side
+                <select value={normalizeConnectorSide(el.data.toSide)} onChange={(e) => { patchData("toSide", e.target.value); commit(); }}>
+                  {CONNECTOR_SIDES.map((side) => (
+                    <option key={side} value={side}>{side}</option>
                   ))}
                 </select>
               </label>

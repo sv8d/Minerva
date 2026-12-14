@@ -401,6 +401,17 @@ Notes:
 - Frontend build passed (without `postcss.config.js`); 45 Vitest tests passed.
 - Rust `cargo build` / `cargo test` passed (10 tests, incl. 4 image-processing tests).
 
+### Canvas refinements (rotation-aware resize, connector edges, large-board profiling)
+
+- **Rotation-aware resize** (`resizeElement` in `geometry.ts`, used by `CanvasSurface`): the pointer delta is rotated into the element's local frame, sizes clamp to a 20px minimum, and the opposite anchor corner stays fixed in world space. At rotation 0 it matches the previous axis-aligned behavior exactly.
+- **Connector edge endpoints**: connectors store `fromSide` / `toSide` (`center | top | right | bottom | left`; absent means `center`, so old boards are unaffected). `connectorAnchor` computes rotation-aware world points used by both `ConnectorLayer` and SVG export; the property panel gained From-side / To-side selects.
+- **Large-board profiling** (`perf.test.ts`, 1500 elements on this machine): marquee hit-test 0.7ms, union bounds 0.5ms, autosave JSON serialization 1.7ms (325 KiB payload), duplicate-selection 5.5ms, undo 5.3ms, drag commit 0.7ms — each guarded by a 5s regression budget. Data-layer work is not the bottleneck; DOM node count is the remaining ceiling.
+
+### Canvas-refinement verification
+
+- Frontend build passed; 55 Vitest tests passed (7 new geometry tests, 2 new export connector tests, 1 perf smoke test).
+- Rust unchanged in this pass (`cargo test` still passes, 10 tests).
+
 ---
 
 ## 11. Current milestone
@@ -412,11 +423,9 @@ Notes:
 - Identity editing supports the implemented fields; logo refs accept uploaded image assets (stored via `asset_store`) or manual paths/URLs, with thumbnails for local image files. Richer branding metadata may be extended later.
 - Brief/blueprint sections are created with empty content; full content authoring is manual (per-section regeneration is AI-assisted, and "Fill empty" bulk-generates all empty sections).
 - Cloud sync has no per-user accounts: everyone sharing a Supabase project sees the same dataset (scope access with RLS/auth policies). Project identity records carry `updatedAt = 0` (identity has no timestamp column), so identity conflicts are hash-driven only. Live Supabase testing still needs a real project (URL + anon key) and applying `supabase/schema.sql`.
-- Rotation uses an axis-aligned bounding box for resize; resizing a rotated element is not rotation-aware.
-- Connectors bind to element centers; endpoint positions cannot be attached to specific edges yet.
 - Images are downscaled in Rust on store (longest edge capped at 2048px, re-encoded as PNG/JPEG/WebP); formats the `image` crate cannot decode are stored as-is.
 - PNG/PDF export renders board content as SVG→canvas; exact CSS appearance (e.g. texture) is approximated, and images added before Phase 3 without `assetPath` appear as placeholders.
-- Large-board performance has been improved with memoized element rows, but no formal profiling has been done yet.
+- Large-board data operations are profiled (see `perf.test.ts`: all core ops well under 10ms at 1500 elements), but DOM rendering of thousands of element nodes remains the practical ceiling (mitigated by memoized element rows); no Canvas2D/WebGL renderer yet.
 - TS ↔ Rust domain types are mirrored manually (no codegen yet).
 - The former `postcss.config.js` workaround was removed: its root cause was a UTF-8 BOM in the root `package.json` breaking Vite's PostCSS config search; the BOM was stripped and builds pass without the file. Keep `package.json` files BOM-free.
 - No logging framework yet; a single startup `eprintln!` reports the DB path.

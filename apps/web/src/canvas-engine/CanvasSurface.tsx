@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useRef, useState, type DragEvent, type Mo
 import { convertFileSrc } from "@tauri-apps/api/core";
 import ConnectorLayer from "./ConnectorLayer";
 import ElementView from "./ElementView";
-import { screenToWorld, unionBounds, worldToScreen, elementBounds, rectsIntersect } from "./geometry";
+import { screenToWorld, unionBounds, worldToScreen, elementBounds, rectsIntersect, resizeElement } from "./geometry";
 import { useCanvas } from "./store";
 import type { Appearance, Bounds, CanvasElement, Point } from "./types";
 import { assetStore } from "../lib/api";
@@ -222,31 +222,7 @@ export default function CanvasSurface() {
 
     if (current.kind === "resize") {
       const o = current.original;
-      const dx = world.x - (o.x + (current.handle.includes("e") ? o.w : 0));
-      const dy = world.y - (o.y + (current.handle.includes("s") ? o.h : 0));
-      let x = o.x;
-      let y = o.y;
-      let w = o.w;
-      let h = o.h;
-      if (current.handle.includes("w")) {
-        x = o.x + dx;
-        w = o.w - dx;
-      }
-      if (current.handle.includes("e")) w = o.w + dx;
-      if (current.handle.includes("n")) {
-        y = o.y + dy;
-        h = o.h - dy;
-      }
-      if (current.handle.includes("s")) h = o.h + dy;
-      if (w < 20) {
-        if (current.handle.includes("w")) x = o.x + o.w - 20;
-        w = 20;
-      }
-      if (h < 20) {
-        if (current.handle.includes("n")) y = o.y + o.h - 20;
-        h = 20;
-      }
-      updateElements([{ id: o.id, patch: { x, y, w, h } }]);
+      updateElements([{ id: o.id, patch: resizeElement(o, current.handle, world) }]);
       return;
     }
 

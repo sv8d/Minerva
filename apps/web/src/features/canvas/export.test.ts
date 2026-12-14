@@ -45,4 +45,43 @@ describe("board export", () => {
     expect(result.svg).toContain("included");
     expect(result.svg).not.toContain("excluded");
   });
+
+  it("anchors connectors to element edges when sides are set", async () => {
+    const from = { ...el("a", "note", { text: "A" }), x: 0, y: 0, w: 100, h: 50 };
+    const to = { ...el("b", "note", { text: "B" }), x: 300, y: 0, w: 100, h: 50 };
+    const connector = {
+      ...el("c", "connector", { fromId: "a", toId: "b", fromSide: "right", toSide: "left" }),
+      x: 0, y: 0, w: 0, h: 0,
+    };
+    const result = await buildSvg({
+      elements: [from, to, connector],
+      selection: [],
+      appearance: "canvas",
+      projectName: "Test",
+      boardName: "Board",
+    });
+    // from.right = (100, 25), to.left = (300, 25)
+    expect(result.svg).toContain('x1="100"');
+    expect(result.svg).toContain('y1="25"');
+    expect(result.svg).toContain('x2="300"');
+    expect(result.svg).toContain('y2="25"');
+  });
+
+  it("defaults connectors to element centers without sides", async () => {
+    const from = { ...el("a", "note", { text: "A" }), x: 0, y: 0, w: 100, h: 50 };
+    const to = { ...el("b", "note", { text: "B" }), x: 300, y: 0, w: 100, h: 50 };
+    const connector = {
+      ...el("c", "connector", { fromId: "a", toId: "b" }),
+      x: 0, y: 0, w: 0, h: 0,
+    };
+    const result = await buildSvg({
+      elements: [from, to, connector],
+      selection: [],
+      appearance: "canvas",
+      projectName: "Test",
+      boardName: "Board",
+    });
+    expect(result.svg).toContain('x1="50"');
+    expect(result.svg).toContain('x2="350"');
+  });
 });

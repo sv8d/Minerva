@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { screenToWorld, unionBounds, worldToScreen } from "./geometry";
+import { connectorAnchor, normalizeConnectorSide, resizeElement, screenToWorld, unionBounds, worldToScreen } from "./geometry";
 import type { CanvasElement } from "./types";
 
 const viewport = { x: 120, y: -40, zoom: 1.6 };
@@ -29,5 +29,101 @@ describe("canvas geometry", () => {
     ];
     expect(unionBounds(elements)).toEqual({ x: -20, y: -30, w: 270, h: 120 });
     expect(unionBounds([])).toBeNull();
+  });
+});
+
+function makeEl(partial: Partial<CanvasElement>): CanvasElement {
+  return {
+    id: "el",
+    boardId: "b",
+    type: "note",
+    x: 0,
+    y: 0,
+    w: 100,
+    h: 50,
+    rotation: 0,
+    opacity: 1,
+    parentId: null,
+    z: 0,
+    data: {},
+    createdAt: 0,
+    updatedAt: 0,
+    ...partial,
+  };
+}
+
+describe("resizeElement (rotation-aware)", () => {
+  it("matches plain AABB resize when unrotated", () => {
+    const el = makeEl({});
+    expect(resizeElement(el, "se", { x: 120, y: 70 })).toEqual({ x: 0, y: 0, w: 120, h: 70 });
+    expect(resizeElement(el, "w", { x: -10, y: 25 })).toEqual({ x: -10, y: 0, w: 110, h: 50 });
+    expect(resizeElement(el, "n", { x: 50, y: -5 })).toEqual({ x: 0, y: -5, w: 100, h: 55 });
+  });
+
+  it("clamps to the minimum size keeping the anchor fixed", () => {
+    const el = makeEl({});
+    expect(resizeElement(el, "w", { x: 95, y: 25 })).toEqual({ x: 80, y: 0, w: 20, h: 50 });
+    expect(resizeElement(el, "n", { x: 50, y: 45 })).toEqual({ x: 0, y: 30, w: 100, h: 20 });
+  });
+
+  it("resizes in local axes for a 90-degree rotated element", () => {
+    const el = makeEl({ rotation: 90 });
+    // East handle sits at world (50, 75); dragging down (+y world) grows width.
+    const box = resizeElement(el, "e", { x: 50, y: 95 });
+    expect(box.w).toBeCloseTo(120);
+    expect(box.h).toBeCloseTo(50);
+    expect(box.x).toBeCloseTo(-10);
+    expect(box.y).toBeCloseTo(10);
+  });
+
+  it("keeps the opposite corner fixed for a 45-degree corner drag", () => {
+    const el = makeEl({ x: 100, y: 100, rotation: 45 });
+    const before = boxCorner(el, "nw");
+    const box = resizeElement(el, "se", { x: 400, y: 320 });
+    const resized = { ...el, ...box };
+    const after = boxCorner(resized, "nw");
+    expect(after.x).toBeCloseTo(before.x, 6);
+    expect(after.y).toBeCloseTo(before.y, 6);
+    expect(box.w).toBeGreaterThan(el.w);
+  });
+});
+
+function boxCorner(el: CanvasElement, corner: string): { x: number; y: number } {
+  const cx = el.x + el.w / 2;
+  const cy = el.y + el.h / 2;
+  const lx = corner.includes("e") ? el.w / 2 : -el.w / 2;
+  const ly = corner.includes("s") ? el.h / 2 : -el.h / 2;
+  const rad = (el.rotation * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  return { x: cx + lx * cos - ly * sin, y: cy + lx * sin + ly * cos };
+}
+
+describe("connectorAnchor", () => {
+  it("returns edge midpoints and center for an unrotated element", () => {
+    const el = makeEl({});
+    expect(connectorAnchor(el, "center")).toEqual({ x: 50, y: 25 });
+    expect(connectorAnchor(el, "top")).toEqual({ x: 50, y: 0 });
+    expect(connectorAnchor(el, "right")).toEqual({ x: 100, y: 25 });
+    expect(connectorAnchor(el, "bottom")).toEqual({ x: 50, y: 50 });
+    expect(connectorAnchor(el, "left")).toEqual({ x: 0, y: 25 });
+  });
+
+  it("rotates side anchors with the element", () => {
+    const el = makeEl({ rotation: 90 });
+    const right = connectorAnchor(el, "right");
+    expect(right.x).toBeCloseTo(50);
+    expect(right.y).toBeCloseTo(75);
+    const bottom = connectorAnchor(el, "bottom");
+    expect(bottom.x).toBeCloseTo(25);
+    expect(bottom.y).toBeCloseTo(25);
+  });
+
+  it("defaults unknown sides to center", () => {
+    const el = makeEl({ x: 10, y: 20 });
+    expect(normalizeConnectorSide("diagonal")).toBe("center");
+    expect(normalizeConnectorSide(undefined)).toBe("center");
+    expect(connectorAnchor(el, "bogus")).toEqual({ x: 60, y: 45 });
+    expect(connectorAnchor(el, undefined)).toEqual({ x: 60, y: 45 });
   });
 });

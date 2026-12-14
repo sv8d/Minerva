@@ -1,14 +1,11 @@
-import type { Appearance, CanvasElement, Point } from "./types";
+import type { Appearance, CanvasElement } from "./types";
+import { connectorAnchor } from "./geometry";
 
 interface Props {
   elements: CanvasElement[];
   selection: string[];
   appearance: Appearance;
   onSelect: (id: string, additive: boolean) => void;
-}
-
-function center(el: CanvasElement): Point {
-  return { x: el.x + el.w / 2, y: el.y + el.h / 2 };
 }
 
 export default function ConnectorLayer({ elements, selection, appearance, onSelect }: Props) {
@@ -29,8 +26,8 @@ export default function ConnectorLayer({ elements, selection, appearance, onSele
       {connectors.map((c) => {
         const fromId = typeof c.data.fromId === "string" ? c.data.fromId : null;
         const toId = typeof c.data.toId === "string" ? c.data.toId : null;
-        const from = fromId && byId.has(fromId) ? center(byId.get(fromId)!) : { x: c.x, y: c.y };
-        const to = toId && byId.has(toId) ? center(byId.get(toId)!) : { x: c.x + c.w, y: c.y + c.h };
+        const from = fromId && byId.has(fromId) ? connectorAnchor(byId.get(fromId)!, c.data.fromSide) : { x: c.x, y: c.y };
+        const to = toId && byId.has(toId) ? connectorAnchor(byId.get(toId)!, c.data.toSide) : { x: c.x + c.w, y: c.y + c.h };
         const selected = selection.includes(c.id);
         return (
           <g key={c.id} onPointerDown={(e) => { e.stopPropagation(); onSelect(c.id, e.shiftKey); }}>

@@ -60,3 +60,81 @@ export function rotatePoint(p: Point, center: Point, degrees: number): Point {
     y: center.y + dx * sin + dy * cos,
   };
 }
+
+export const MIN_ELEMENT_SIZE = 20;
+
+export interface ElementBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/**
+ * Rotation-aware resize: `world` is the current pointer position, `handle`
+ * one of nw/n/ne/e/se/s/sw/w. The pointer delta is rotated into the
+ * element's local frame, sizes are clamped, and the opposite anchor point
+ * stays fixed in world space. At rotation 0 this matches plain AABB resize.
+ */
+export function resizeElement(el: CanvasElement, handle: string, world: Point): ElementBox {
+  const sx = handle.includes("e") ? 1 : handle.includes("w") ? -1 : 0;
+  const sy = handle.includes("s") ? 1 : handle.includes("n") ? -1 : 0;
+  const rad = (el.rotation * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const center = centerOf(el);
+
+  const rotate = (lx: number, ly: number): Point => ({
+    x: lx * cos - ly * sin,
+    y: lx * sin + ly * cos,
+  });
+
+  // Where the grabbed handle sits in world space at interaction start.
+  const startOffset = rotate((sx * el.w) / 2, (sy * el.h) / 2);
+  const startWorld = { x: center.x + startOffset.x, y: center.y + startOffset.y };
+
+  // Pointer delta, rotated back into the element's local frame.
+  const dxw = world.x - startWorld.x;
+  const dyw = world.y - startWorld.y;
+  const dxl = dxw * cos + dyw * sin;
+  const dyl = -dxw * sin + dyw * cos;
+
+  const w = Math.max(MIN_ELEMENT_SIZE, el.w + sx * dxl);
+  const h = Math.max(MIN_ELEMENT_SIZE, el.h + sy * dyl);
+
+  // Anchor (opposite handle) stays fixed in world space.
+  const anchorOffset = rotate((-sx * el.w) / 2, (-sy * el.h) / 2);
+  const anchor = { x: center.x + anchorOffset.x, y: center.y + anchorOffset.y };
+  const newOffset = rotate((sx * w) / 2, (sy * h) / 2);
+  const newCenter = { x: anchor.x + newOffset.x, y: anchor.y + newOffset.y };
+
+  return { x: newCenter.x - w / 2, y: newCenter.y - h / 2, w, h };
+}
+
+export type ConnectorSide = "center" | "top" | "right" | "bottom" | "left";
+
+export const CONNECTOR_SIDES: ConnectorSide[] = ["center", "top", "right", "bottom", "left"];
+
+export function normalizeConnectorSide(value: unknown): ConnectorSide {
+  return typeof value === "string" && (CONNECTOR_SIDES as string[]).includes(value)
+    ? (value as ConnectorSide)
+    : "center";
+}
+
+/** World-space point where a connector attaches to an element (rotation-aware). */
+export function connectorAnchor(el: CanvasElement, side: unknown): Point {
+  const normalized = normalizeConnectorSide(side);
+  const cx = el.x + el.w / 2;
+  const cy = el.y + el.h / 2;
+  const local: Point =
+    normalized === "top"
+      ? { x: cx, y: el.y }
+      : normalized === "right"
+        ? { x: el.x + el.w, y: cy }
+        : normalized === "bottom"
+          ? { x: cx, y: el.y + el.h }
+          : normalized === "left"
+            ? { x: el.x, y: cy }
+            : { x: cx, y: cy };
+  return rotatePoint(local, { x: cx, y: cy }, el.rotation);
+}

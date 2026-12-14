@@ -1,5 +1,5 @@
 import { save } from "@tauri-apps/plugin-dialog";
-import { unionBounds } from "../../canvas-engine/geometry";
+import { connectorAnchor, unionBounds } from "../../canvas-engine/geometry";
 import type { Appearance, CanvasElement } from "../../canvas-engine/types";
 import { assetData, exportWriteFile } from "../../lib/api";
 
@@ -141,8 +141,8 @@ export async function buildSvg(opts: Options): Promise<{ svg: string; width: num
       const toId = s(el.data.toId);
       const fromEl = byId.get(fromId);
       const toEl = byId.get(toId);
-      const from = fromEl ? { x: fromEl.x + fromEl.w / 2, y: fromEl.y + fromEl.h / 2 } : { x: el.x, y: el.y };
-      const to = toEl ? { x: toEl.x + toEl.w / 2, y: toEl.y + toEl.h / 2 } : { x: el.x + el.w, y: el.y + el.h };
+      const from = fromEl ? connectorAnchor(fromEl, el.data.fromSide) : { x: el.x, y: el.y };
+      const to = toEl ? connectorAnchor(toEl, el.data.toSide) : { x: el.x + el.w, y: el.y + el.h };
       return rendered
         .replace("FROM_X", String(from.x))
         .replace("FROM_Y", String(from.y))
