@@ -6,6 +6,7 @@ import type { CanvasElement, ElementType } from "../../canvas-engine/types";
 import { boardList, boardLoadElements, boardSaveElements, type ElementDto } from "../../lib/api";
 import { useMinerva } from "../../state/store";
 import AIPanel from "../ai/AIPanel";
+import DocsPanel from "../docs/DocsPanel";
 import LayersPanel from "./LayersPanel";
 import Minimap from "./Minimap";
 import PropertyPanel from "./PropertyPanel";
@@ -66,6 +67,7 @@ export default function CanvasWorkspace({ projectId, boardId }: Props) {
   const setView = useMinerva((s) => s.setView);
   const [boardName, setBoardName] = useState("Board");
   const [showLayers, setShowLayers] = useState(false);
+  const [showDocs, setShowDocs] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
   const [showAI, setShowAI] = useState(false);
   const saveTimer = useRef<number | null>(null);
@@ -156,11 +158,14 @@ export default function CanvasWorkspace({ projectId, boardId }: Props) {
         onShowHelp={() => setShowHelp(true)}
         onToggleAI={() => setShowAI((v) => !v)}
         aiOpen={showAI}
+        onToggleDocs={() => setShowDocs((v) => !v)}
+        docsOpen={showDocs}
       />
       <CanvasSurface />
       {!showAI && <PropertyPanel />}
       {showAI && <AIPanel projectId={projectId} onClose={() => setShowAI(false)} />}
       {showLayers && <LayersPanel />}
+      {showDocs && <DocsPanel projectId={projectId} />}
       <Minimap />
 
       {showHelp && (

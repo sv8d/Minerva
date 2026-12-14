@@ -619,3 +619,30 @@ body {
 .ai-decisions span { display: inline-block; padding: 3px 6px; border-radius: 4px; background: var(--color-accent-soft); font-size: 10px; }
 .ai-compare { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
 .ai-compare-col { padding: 8px; border: 1px solid var(--color-line); border-radius: 8px; background: white; }
+
+/* ---------- Phase 5: identity & docs ---------- */
+.d-panel { position: absolute; right: 16px; top: 64px; bottom: 16px; width: 420px; overflow: auto; padding: 14px; background: var(--color-surface); border: 1px solid var(--color-line); border-radius: 12px; box-shadow: 0 12px 36px rgba(0, 0, 0, 0.12); z-index: 25; font-size: 12px; }
+.d-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.d-head button { border: 1px solid var(--color-line); background: white; border-radius: 6px; padding: 4px 7px; cursor: pointer; }
+.d-body { display: grid; grid-template-columns: 220px 1fr; gap: 12px; }
+.d-list { display: flex; flex-direction: column; gap: 4px; }
+.d-list button { display: flex; justify-content: space-between; align-items: center; gap: 6px; border: 1px solid var(--color-line); background: white; border-radius: 5px; padding: 6px 8px; font-size: 11px; cursor: pointer; text-align: left; }
+.d-list button.active { background: var(--color-accent-soft); border-color: var(--color-accent); }
+.d-kind { color: var(--color-muted); font-size: 10px; }
+.d-editor label { display: flex; flex-direction: column; gap: 3px; margin-top: 8px; font-size: 11px; color: var(--color-muted); }
+.d-editor input, .d-editor textarea { width: 100%; padding: 5px 6px; border: 1px solid var(--color-line); border-radius: 5px; font: inherit; font-size: 12px; }
+.d-editor textarea { font-family: monospace; font-size: 11px; }
+.d-actions { display: flex; gap: 6px; margin-top: 10px; }
+.d-actions button { border: 1px solid var(--color-line); background: white; border-radius: 6px; padding: 6px 10px; font-size: 12px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+.d-error { color: #b91c1c; font-size: 11px; }
+.d-muted { color: var(--color-muted); }
+.d-identity { display: flex; flex-direction: column; gap: 8px; }
+.d-identity h3 { margin: 0 0 4px; }
+.d-identity label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--color-muted); }
+.d-identity input, .d-identity textarea { padding: 5px 6px; border: 1px solid var(--color-line); border-radius: 5px; font: inherit; font-size: 12px; }
+.d-identity textarea { font-family: monospace; font-size: 11px; min-height: 48px; }
+.d-identity strong { margin-top: 8px; }
+.d-identity-row { display: flex; gap: 6px; align-items: center; }
+.d-identity-row label { flex: 1; }
+.d-identity-row input { flex: 1; }
+.d-identity-row button { border: 1px solid var(--color-line); background: white; border-radius: 5px; padding: 4px 6px; cursor: pointer; }

@@ -1,6 +1,6 @@
 # MINERVA — Project Documentation
 
-> Status: **Phase 4 complete** (AI Creative Director)
+> Status: **Phase 5 complete** (Documentation outputs)
 > Last updated: 2026-12-14
 
 ---
@@ -346,15 +346,31 @@ Notes:
 - Frontend build passed; 11 Vitest tests passed (3 new: suggestion schema validation incl. fenced JSON, malformed rejection, project context prep with annotations and decisions).
 - Rust `cargo build` / `cargo test` passed (3 tests, extended to assert the new `settings`, `ai_suggestions`, `accepted_decisions` tables exist); app starts cleanly and the DB contains the new tables.
 
+### Phase 5 additions (Documentation outputs)
+
+- **Migration** `004_identity_docs.sql`: `project_identity` (project_id, kv JSON blob) and `docs` (id, project_id, kind `brief | blueprint`, title, content Markdown, updated_at) tables.
+- **Identity** (`src-tauri/src/docs.rs` + `apps/web/src/features/docs/api.ts`): `identity_get` / `identity_set` commands with `ProjectIdentityDto` (name, tagline, description, personality, palette [{name, hex}], typography {headingFont, bodyFont, personality, usage, rationale}, logoRefs, visualDirection). Missing identity defaults from the project name. TS zod schema (`identitySchema`) validates edits.
+- **Docs** (`doc_list`, `doc_get`, `doc_save`, `doc_delete`, `doc_ensure`): the brief has 14 sections and the blueprint has 14 sections (see `apps/web/src/features/docs/sections.ts`, mirrored in Rust `BRIEF_SECTIONS` / `BLUEPRINT_SECTIONS`). `doc_ensure` creates the default set on first use.
+- **Brief & blueprint editing** (`DocsPanel.tsx`): select a section, edit title + Markdown content, save via `doc_save`; per-section **Regenerate** calls the AI provider through `ai_request` (doc-section prompt, response parsed with a `{"content": string}` Zod schema).
+- **Export** (`apps/web/src/features/docs/exportDocs.ts`): `buildDocsMarkdown(identity, docs)` renders identity + brief/blueprint sections as Markdown; `exportDocs("markdown" | "pdf", projectId)` saves via the native dialog + `exportWriteFile` (PDF via lazy jsPDF text rendering).
+- **UI**: "Docs" toolbar toggle (`CanvasWorkspace` / `Toolbar`) opens the docs panel (identity editor + doc list/editor) next to the AI panel.
+- **Tests**: 6 new Vitest tests (section counts 14/14, identity parse, doc-section parse incl. fenced JSON, markdown rendering). Rust tests extended to assert the new tables; 6 Rust tests total.
+
+### Phase 5 verification
+
+- Frontend build passed; 18 Vitest tests passed.
+- Rust `cargo build` / `cargo test` passed (6 tests, incl. new `docs::tests` for section counts and default identity).
+
 ---
 
 ## 11. Current milestone
 
-**Phase 4 — complete.** AI Creative Director (provider abstraction, keyring key storage, structured JSON outputs via Zod validation, project context engine, Analyze Board, palette/naming/typography/UI/UX/ideation/directions suggestions, suggestion management with persistent accepted decisions). All preceding phases were approved by the user.
+**Phase 5 — complete.** Documentation outputs: project identity area (name, tagline, description, personality, palette, typography, logo refs, visual direction), editable product brief (14 sections with per-section regeneration via AI), development blueprint (14 sections), and export as Markdown and PDF. All preceding phases were approved by the user.
 
 ## 12. Known limitations
 
-- No identity area, product brief, or development blueprint (Phase 5).
+- Identity editing supports the implemented fields; additional branding metadata (e.g. richer logo asset handling) may be extended in a later phase.
+- Brief/blueprint sections are created with empty content; full content authoring is manual (per-section regeneration is AI-assisted).
 - No inspiration library or cloud sync (Phase 6).
 - Rotation uses an axis-aligned bounding box for resize; resizing a rotated element is not rotation-aware.
 - Connectors bind to element centers; endpoint positions cannot be attached to specific edges yet.

@@ -87,3 +87,44 @@ pub struct AiResponseDto {
     pub usage_tokens: Option<i64>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IdentityColorDto {
+    pub name: String,
+    pub hex: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TypographyDto {
+    pub heading_font: String,
+    pub body_font: String,
+    pub personality: String,
+    pub usage: String,
+    pub rationale: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectIdentityDto {
+    pub name: String,
+    pub tagline: String,
+    pub description: Option<String>,
+    pub personality: String,
+    pub palette: Vec<IdentityColorDto>,
+    pub typography: TypographyDto,
+    pub logo_refs: Vec<String>,
+    pub visual_direction: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct DocDto {
+    pub id: String,
+    pub project_id: String,
+    pub kind: String,
+    pub title: String,
+    pub content: String,
+    pub updated_at: i64,
+}
+

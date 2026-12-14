@@ -1,6 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use minerva::{ai::*, canvas::*, commands::*, AppState};
+use minerva::{ai::*, canvas::*, commands::*, docs::*, AppState};
 use tauri::Manager;
 
 fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
@@ -51,7 +51,14 @@ fn main() {
             ai_suggestion_save,
             ai_suggestion_status,
             ai_decision_add,
-            ai_decision_list
+            ai_decision_list,
+            identity_get,
+            identity_set,
+            doc_list,
+            doc_get,
+            doc_save,
+            doc_delete,
+            doc_ensure
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

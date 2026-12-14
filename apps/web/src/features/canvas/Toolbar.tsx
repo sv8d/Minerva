@@ -60,9 +60,11 @@ interface Props {
   onShowHelp: () => void;
   onToggleAI: () => void;
   aiOpen: boolean;
+  onToggleDocs: () => void;
+  docsOpen: boolean;
 }
 
-export default function Toolbar({ projectName, boardName, onBack, onToggleLayers, onShowHelp, onToggleAI, aiOpen }: Props) {
+export default function Toolbar({ projectName, boardName, onBack, onToggleLayers, onShowHelp, onToggleAI, aiOpen, onToggleDocs, docsOpen }: Props) {
   const [exportOpen, setExportOpen] = useState(false);
   const [selectionOnly, setSelectionOnly] = useState(false);
   const {
@@ -138,6 +140,7 @@ export default function Toolbar({ projectName, boardName, onBack, onToggleLayers
           <button onClick={onToggleAI} className={aiOpen ? "active" : ""} title="AI Creative Director"><Sparkles size={16} /> AI Director</button>
           <button onClick={toggleFocus} className={focus ? "active" : ""} title="Focus mode (F)"><Focus size={16} /> Focus</button>
           <button onClick={onToggleLayers} title="Layers"><Layers3 size={16} /> Layers</button>
+          <button onClick={onToggleDocs} className={docsOpen ? "active" : ""} title="Product brief & blueprint"><FileText size={16} /> Docs</button>
           <button onClick={togglePresentation} title="Presentation mode"><Eye size={16} /> Present</button>
           <button onClick={onShowHelp} title="Keyboard shortcuts"><CircleHelp size={16} /></button>
           <div className="m-export">
