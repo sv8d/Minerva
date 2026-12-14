@@ -37,7 +37,7 @@ export default function ProjectCard({ project, onOpen, onDelete }: Props) {
 
   return (
     <div
-      className="flex cursor-pointer flex-col gap-2 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] p-4 shadow-sm transition hover:shadow-md"
+      className="flex cursor-pointer flex-col gap-2 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md active:scale-[0.99]"
       onClick={onOpen}
     >
       <div className="flex items-start justify-between gap-2">

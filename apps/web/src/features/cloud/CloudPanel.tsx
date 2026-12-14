@@ -116,7 +116,7 @@ export default function CloudPanel() {
         (tombstones); conflicts always ask you.
       </p>
 
-      <button className="ai-generate" disabled={!configured || busy} onClick={() => void syncNow()}>
+      <button className={busy ? "ai-generate is-busy" : "ai-generate"} disabled={!configured || busy} onClick={() => void syncNow()}>
         {busy ? "Syncing…" : "Sync now"}
       </button>
       {!configured && <p className="c-note">Save a project URL and anon key to enable sync.</p>}

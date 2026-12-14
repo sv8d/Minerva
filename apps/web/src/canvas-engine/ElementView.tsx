@@ -153,6 +153,7 @@ export default function ElementView({ element, appearance, editing, onUpdate, on
         opacity: element.opacity,
         transform: `rotate(${element.rotation}deg)`,
         zIndex: element.z,
+        animationDelay: `${Math.min(Math.max(element.z, 0) * 6, 240)}ms`,
         background: element.type === "note" ? color : undefined,
       }}
     >

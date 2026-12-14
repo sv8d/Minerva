@@ -63,7 +63,7 @@ export default function Dashboard() {
         <p className="text-sm text-[var(--color-muted)]">No projects found.</p>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="m-card-grid grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {filtered.map((p) => (
           <ProjectCard
             key={p.id}
@@ -75,8 +75,8 @@ export default function Dashboard() {
       </div>
 
       {confirmDelete && (
-        <div className="fixed inset-0 z-10 flex items-center justify-center bg-black/40">
-          <div className="w-full max-w-sm rounded-lg bg-[var(--color-surface)] p-6 shadow-xl">
+        <div className="m-modal-backdrop fixed inset-0 z-10 flex items-center justify-center bg-black/40">
+          <div className="m-modal-card w-full max-w-sm rounded-lg bg-[var(--color-surface)] p-6 shadow-xl">
             <h2 className="mb-2 text-lg font-semibold">Delete project?</h2>
             <p className="mb-4 text-sm text-[var(--color-muted)]">
               “{confirmDelete.name}” will be permanently deleted.
@@ -103,8 +103,8 @@ export default function Dashboard() {
       )}
 
       {creating && (
-        <div className="fixed inset-0 z-10 flex items-center justify-center bg-black/40">
-          <div className="w-full max-w-md rounded-lg bg-[var(--color-surface)] p-6 shadow-xl">
+        <div className="m-modal-backdrop fixed inset-0 z-10 flex items-center justify-center bg-black/40">
+          <div className="m-modal-card w-full max-w-md rounded-lg bg-[var(--color-surface)] p-6 shadow-xl">
             <h2 className="mb-4 text-lg font-semibold">New project</h2>
             <label className="mb-1 block text-sm text-[var(--color-muted)]">Name</label>
             <input

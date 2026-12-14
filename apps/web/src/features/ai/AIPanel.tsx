@@ -355,7 +355,7 @@ export default function AIPanel({ projectId, onClose }: Props) {
         ))}
       </div>
 
-      <button className="ai-generate" disabled={loading || !hasKey} onClick={() => void generate(kind)}>
+      <button className={loading ? "ai-generate is-busy" : "ai-generate"} disabled={loading || !hasKey} onClick={() => void generate(kind)}>
         {loading ? "Thinking…" : kind === "analysis" ? "Analyze Board" : `Generate ${TASKS[kind].label.toLowerCase()}`}
       </button>
       {!hasKey && <p className="ai-hint">Add an API key in Provider & API key to enable AI.</p>}
