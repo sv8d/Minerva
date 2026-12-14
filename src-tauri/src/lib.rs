@@ -1,3 +1,4 @@
+pub mod ai;
 pub mod canvas;
 pub mod commands;
 pub mod models;
@@ -63,10 +64,25 @@ mod tests {
                 .fetch_one(&db)
                 .await
                 .unwrap();
+            let (settings,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM settings")
+                .fetch_one(&db)
+                .await
+                .unwrap();
+            let (suggestions,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM ai_suggestions")
+                .fetch_one(&db)
+                .await
+                .unwrap();
+            let (decisions,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM accepted_decisions")
+                .fetch_one(&db)
+                .await
+                .unwrap();
             assert_eq!(projects, 0);
             assert_eq!(boards, 0);
             assert_eq!(elements, 0);
             assert_eq!(assets, 0);
+            assert_eq!(settings, 0);
+            assert_eq!(suggestions, 0);
+            assert_eq!(decisions, 0);
         });
     }
 }

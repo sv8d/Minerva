@@ -20,6 +20,7 @@ import {
   Redo2,
   Scan,
   Shapes,
+  Sparkles,
   StickyNote,
   Type,
   Undo2,
@@ -57,9 +58,11 @@ interface Props {
   onBack: () => void;
   onToggleLayers: () => void;
   onShowHelp: () => void;
+  onToggleAI: () => void;
+  aiOpen: boolean;
 }
 
-export default function Toolbar({ projectName, boardName, onBack, onToggleLayers, onShowHelp }: Props) {
+export default function Toolbar({ projectName, boardName, onBack, onToggleLayers, onShowHelp, onToggleAI, aiOpen }: Props) {
   const [exportOpen, setExportOpen] = useState(false);
   const [selectionOnly, setSelectionOnly] = useState(false);
   const {
@@ -132,6 +135,7 @@ export default function Toolbar({ projectName, boardName, onBack, onToggleLayers
             ))}
           </div>
           <div className="m-divider" />
+          <button onClick={onToggleAI} className={aiOpen ? "active" : ""} title="AI Creative Director"><Sparkles size={16} /> AI Director</button>
           <button onClick={toggleFocus} className={focus ? "active" : ""} title="Focus mode (F)"><Focus size={16} /> Focus</button>
           <button onClick={onToggleLayers} title="Layers"><Layers3 size={16} /> Layers</button>
           <button onClick={togglePresentation} title="Presentation mode"><Eye size={16} /> Present</button>

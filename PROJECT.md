@@ -1,6 +1,6 @@
 # MINERVA — Project Documentation
 
-> Status: **Phase 3 complete** (canvas refinement & export)
+> Status: **Phase 4 complete** (AI Creative Director)
 > Last updated: 2026-12-14
 
 ---
@@ -204,6 +204,11 @@ docs (        -- product brief / development blueprint documents
   updated_at INTEGER NOT NULL
 );
 
+settings (  -- key/value pairs (e.g. AI provider config as JSON)
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
 ai_suggestions (  -- every AI suggestion is persisted with status: pending | accepted | rejected | modified
   id TEXT PRIMARY KEY,
   project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -326,15 +331,30 @@ Notes:
 - **Performance**: element rows are memoized (`React.memo`) with stable callbacks so pointer drags only re-render affected elements; PDF dependency is code-split.
 - **Verification**: frontend build passed; 8 Vitest tests passed (including SVG generation and selection-only export); Rust tests passed; app starts cleanly.
 
+### Phase 4 additions (AI Creative Director)
+
+- **Provider abstraction** (`src-tauri/src/ai.rs`): provider-agnostic request command (`ai_request`) with OpenAI-compatible (`/chat/completions`, bearer auth, `response_format: json_object`) and Anthropic-compatible (`/messages`, `x-api-key` + `anthropic-version`) paths, configurable base URL + model, explicit model defaults per provider. Errors surface HTTP status with a truncated body; HTTP 429 is reported as "Rate limit reached. Please retry in a moment."
+- **Key storage**: API keys are stored via the Rust `keyring` crate (Windows Credential Manager, service `minerva`) through `ai_key_set` / `ai_key_has`. Keys are never stored in the frontend or in the `settings` DB table.
+- **Settings persistence**: `settings` table (migration `003_ai.sql`) stores provider config; commands `ai_settings_get` / `ai_settings_set`.
+- **Structured outputs**: frontend Zod schemas per suggestion kind (`apps/web/src/features/ai/schemas.ts`); prompts embed the JSON shape in `apps/web/src/features/ai/prompts.ts` and the shared system prompt; fenced JSON is unwrapped and validated. Only explicit actions (buttons) trigger AI calls; the project context (project name/description, board elements with annotations/colors/links/groups, accepted decisions) is built on demand via `buildProjectContext` (`context.ts`) — never on canvas moves.
+- **Suggestion kinds**: `analysis` (Analyze Board: summary, mood, patterns, colors, inconsistencies, intentionalContrasts, improvements), `palette` (colors with hex/name/rationale, contrastNotes), `naming`, `typography`, `uix`, `ideation`, `directions` (min 2 directions). Suggestions persist in `ai_suggestions` with status pending/accepted/rejected/modified/saved; accepted ones also persist in `accepted_decisions` (they become part of project context).
+- **Suggestion management** (AIPanel): Accept (records decision), Reject, Modify (edit payload JSON, re-validated with Zod), Save, Alternative (regenerate), Add to board (palette swatches / naming text / direction notes / key-value summary note). Rate-limit/empty-response/timeout produce a visible error with Retry; a cancel button aborts in-flight generation (request-id guard).
+- **UI**: "AI Director" toolbar toggle, floating AI panel (provider/key settings, per-kind tabs, generate buttons, suggestion history, accepted decisions list).
+
+### Phase 4 verification
+
+- Frontend build passed; 11 Vitest tests passed (3 new: suggestion schema validation incl. fenced JSON, malformed rejection, project context prep with annotations and decisions).
+- Rust `cargo build` / `cargo test` passed (3 tests, extended to assert the new `settings`, `ai_suggestions`, `accepted_decisions` tables exist); app starts cleanly and the DB contains the new tables.
+
 ---
 
 ## 11. Current milestone
 
-**Phase 3 — complete.** Minimap, focus mode, layer management, keyboard shortcut help, and export (PNG/PDF/Markdown/JSON, full board or selected area). All preceding phases were approved by the user.
+**Phase 4 — complete.** AI Creative Director (provider abstraction, keyring key storage, structured JSON outputs via Zod validation, project context engine, Analyze Board, palette/naming/typography/UI/UX/ideation/directions suggestions, suggestion management with persistent accepted decisions). All preceding phases were approved by the user.
 
 ## 12. Known limitations
 
-- No AI provider integration, identity area, product brief, or development blueprint (Phases 4–5).
+- No identity area, product brief, or development blueprint (Phase 5).
 - No inspiration library or cloud sync (Phase 6).
 - Rotation uses an axis-aligned bounding box for resize; resizing a rotated element is not rotation-aware.
 - Connectors bind to element centers; endpoint positions cannot be attached to specific edges yet.
@@ -348,6 +368,5 @@ Notes:
 
 ## 13. Next steps
 
-1. **Phase 4 — AI Creative Director**: provider abstraction (structured outputs, error/rate-limit/cancel handling, secure key storage), project context engine, explicit "Analyze Board", palette generation, naming/branding, typography, UI/UX direction, product ideation, multiple creative directions, and suggestion management (accept/reject/modify/save/add-to-board/alternative) with persistent accepted decisions.
-2. Replace the placeholder icon with a designed MINERVA app icon.
-3. Update this document after each milestone.
+1. Replace the placeholder icon with a designed MINERVA app icon.
+2. Update this document after each milestone.

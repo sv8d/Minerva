@@ -49,3 +49,41 @@ pub struct ElementDto {
     pub created_at: i64,
     pub updated_at: i64,
 }
+
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct AiSuggestionDto {
+    pub id: String,
+    pub project_id: String,
+    pub kind: String,
+    pub payload: String,
+    pub status: String,
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct AcceptedDecisionDto {
+    pub id: String,
+    pub project_id: String,
+    pub kind: String,
+    pub payload: String,
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiSettingsDto {
+    pub provider: String,
+    pub base_url: String,
+    pub model: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiResponseDto {
+    pub content: String,
+    pub usage_tokens: Option<i64>,
+}
+
