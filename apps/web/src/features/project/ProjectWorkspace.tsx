@@ -64,7 +64,8 @@ export default function ProjectWorkspace({ projectId }: Props) {
         {boards.map((b) => (
           <div
             key={b.id}
-            className="rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] p-4 shadow-sm"
+            className="cursor-pointer rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] p-4 shadow-sm transition hover:shadow-md"
+            onClick={() => setView({ name: "board", projectId, boardId: b.id })}
           >
             <h3 className="text-sm font-semibold">{b.name}</h3>
             <p className="text-xs text-[var(--color-muted)]">

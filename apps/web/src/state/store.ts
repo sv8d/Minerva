@@ -14,7 +14,8 @@ import {
 
 export type View =
   | { name: "dashboard" }
-  | { name: "project"; projectId: string };
+  | { name: "project"; projectId: string }
+  | { name: "board"; projectId: string; boardId: string };
 
 interface MinervaState {
   view: View;

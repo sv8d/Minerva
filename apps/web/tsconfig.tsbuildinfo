@@ -1,1 +1,0 @@
-{"root":["./src/app.tsx","./src/main.tsx","./src/features/dashboard/dashboard.tsx","./src/features/dashboard/projectcard.tsx","./src/features/project/projectworkspace.tsx","./src/lib/api.ts","./src/state/store.ts"],"version":"5.7.3"}

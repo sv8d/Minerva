@@ -63,6 +63,38 @@ export async function boardList(projectId: string): Promise<BoardDto[]> {
   return invoke("board_list", { projectId });
 }
 
+export interface ElementDto {
+  id: string;
+  boardId: string;
+  type: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  rotation: number;
+  opacity: number;
+  parentId: string | null;
+  z: number;
+  data: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export async function boardLoadElements(boardId: string): Promise<ElementDto[]> {
+  return invoke("board_load_elements", { boardId });
+}
+
+export async function boardSaveElements(
+  boardId: string,
+  elements: ElementDto[]
+): Promise<void> {
+  return invoke("board_save_elements", { boardId, elements });
+}
+
+export async function assetStore(fileName: string, base64Data: string): Promise<string> {
+  return invoke("asset_store", { fileName, base64Data });
+}
+
 export async function boardCreate(projectId: string, name: string): Promise<BoardDto> {
   return invoke("board_create", { projectId, name });
 }

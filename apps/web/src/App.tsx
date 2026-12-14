@@ -1,5 +1,6 @@
 import Dashboard from "./features/dashboard/Dashboard";
 import ProjectWorkspace from "./features/project/ProjectWorkspace";
+import CanvasWorkspace from "./features/canvas/CanvasWorkspace";
 import { useMinerva } from "./state/store";
 
 export default function App() {
@@ -11,7 +12,9 @@ export default function App() {
         <span className="text-sm text-[var(--color-muted)]">Creative workspace</span>
       </header>
       <main className="flex-1 overflow-auto">
-        {view.name === "dashboard" ? <Dashboard /> : <ProjectWorkspace projectId={view.projectId} />}
+        {view.name === "dashboard" && <Dashboard />}
+        {view.name === "project" && <ProjectWorkspace projectId={view.projectId} />}
+        {view.name === "board" && <CanvasWorkspace projectId={view.projectId} boardId={view.boardId} />}
       </main>
     </div>
   );

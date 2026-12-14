@@ -1,0 +1,425 @@
+import { useEffect, useRef, useState, type DragEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react";
+import { convertFileSrc } from "@tauri-apps/api/core";
+import ConnectorLayer from "./ConnectorLayer";
+import ElementView from "./ElementView";
+import { screenToWorld, unionBounds, worldToScreen, elementBounds, rectsIntersect } from "./geometry";
+import { useCanvas } from "./store";
+import type { Bounds, CanvasElement, Point } from "./types";
+import { assetStore } from "../lib/api";
+
+type Interaction =
+  | { kind: "none" }
+  | { kind: "pan"; startX: number; startY: number; vx: number; vy: number }
+  | { kind: "drag"; start: Point; originals: Map<string, Point>; moved: boolean }
+  | { kind: "resize"; handle: string; original: CanvasElement }
+  | { kind: "rotate"; original: CanvasElement; startAngle: number }
+  | { kind: "marquee"; start: Point; current: Point; additive: boolean };
+
+const handles = ["nw", "n", "ne", "e", "se", "s", "sw", "w"] as const;
+
+function descendants(ids: string[], elements: CanvasElement[]): Set<string> {
+  const result = new Set(ids);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const el of elements) {
+      if (el.parentId && result.has(el.parentId) && !result.has(el.id)) {
+        result.add(el.id);
+        changed = true;
+      }
+    }
+  }
+  return result;
+}
+
+function readFileAsBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+}
+
+export default function CanvasSurface() {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const interaction = useRef<Interaction>({ kind: "none" });
+  const spaceDown = useRef(false);
+  const [marquee, setMarquee] = useState<Bounds | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
+
+  const {
+    elements,
+    viewport,
+    selection,
+    tool,
+    appearance,
+    presentation,
+    addElementOfType,
+    updateElements,
+    select,
+    clearSelection,
+    commit,
+    setTool,
+    zoomAt,
+    panBy,
+    zoomToFit,
+  } = useCanvas();
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code === "Space" && !(e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement)) {
+        spaceDown.current = true;
+      }
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === "Space") spaceDown.current = false;
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+    };
+  }, []);
+
+  const localPoint = (e: { clientX: number; clientY: number }): Point => {
+    const rect = containerRef.current!.getBoundingClientRect();
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  };
+
+  const onBackgroundPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    setEditingId(null);
+    setContextMenu(null);
+    if (e.button === 1 || tool === "pan" || spaceDown.current) {
+      interaction.current = { kind: "pan", startX: e.clientX, startY: e.clientY, vx: viewport.x, vy: viewport.y };
+      e.currentTarget.setPointerCapture(e.pointerId);
+      return;
+    }
+    if (e.button !== 0) return;
+    const screen = localPoint(e);
+    const world = screenToWorld(viewport, screen.x, screen.y);
+
+    if (tool !== "select") {
+      addElementOfType(tool, world);
+      return;
+    }
+
+    if (!e.shiftKey) clearSelection();
+    interaction.current = { kind: "marquee", start: screen, current: screen, additive: e.shiftKey };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const onElementPointerDown = (e: ReactPointerEvent, el: CanvasElement) => {
+    if (presentation) return;
+    e.stopPropagation();
+    if (e.button !== 0) return;
+    const additive = e.shiftKey;
+    let ids = selection;
+    if (additive) {
+      ids = selection.includes(el.id) ? selection.filter((id) => id !== el.id) : [...selection, el.id];
+    } else if (!selection.includes(el.id)) {
+      ids = [el.id];
+    }
+    select(ids);
+    if (editingId === el.id) return;
+
+    const screen = localPoint(e);
+    const start = screenToWorld(viewport, screen.x, screen.y);
+    const dragged = descendants(ids, useCanvas.getState().elements);
+    const originals = new Map<string, Point>();
+    for (const element of useCanvas.getState().elements) {
+      if (dragged.has(element.id)) originals.set(element.id, { x: element.x, y: element.y });
+    }
+    interaction.current = { kind: "drag", start, originals, moved: false };
+    containerRef.current?.setPointerCapture(e.pointerId);
+  };
+
+  const onHandlePointerDown = (e: ReactPointerEvent, handle: string, el: CanvasElement) => {
+    e.stopPropagation();
+    interaction.current = { kind: "resize", handle, original: { ...el, data: { ...el.data } } };
+    containerRef.current?.setPointerCapture(e.pointerId);
+  };
+
+  const onRotatePointerDown = (e: ReactPointerEvent, el: CanvasElement) => {
+    e.stopPropagation();
+    const screen = localPoint(e);
+    const world = screenToWorld(viewport, screen.x, screen.y);
+    const cx = el.x + el.w / 2;
+    const cy = el.y + el.h / 2;
+    const angle = (Math.atan2(world.y - cy, world.x - cx) * 180) / Math.PI;
+    interaction.current = { kind: "rotate", original: { ...el, data: { ...el.data } }, startAngle: angle };
+    containerRef.current?.setPointerCapture(e.pointerId);
+  };
+
+  const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const current = interaction.current;
+    if (current.kind === "none") return;
+    const screen = localPoint(e);
+    const vp = useCanvas.getState().viewport;
+
+    if (current.kind === "pan") {
+      const { setViewport } = useCanvas.getState();
+      setViewport({
+        ...vp,
+        x: current.vx + (e.clientX - current.startX),
+        y: current.vy + (e.clientY - current.startY),
+      });
+      return;
+    }
+
+    const world = screenToWorld(vp, screen.x, screen.y);
+
+    if (current.kind === "drag") {
+      const dx = world.x - current.start.x;
+      const dy = world.y - current.start.y;
+      current.moved = true;
+      updateElements(
+        [...current.originals].map(([id, p]) => ({
+          id,
+          patch: { x: p.x + dx, y: p.y + dy },
+        }))
+      );
+      return;
+    }
+
+    if (current.kind === "resize") {
+      const o = current.original;
+      const dx = world.x - (o.x + (current.handle.includes("e") ? o.w : 0));
+      const dy = world.y - (o.y + (current.handle.includes("s") ? o.h : 0));
+      let x = o.x;
+      let y = o.y;
+      let w = o.w;
+      let h = o.h;
+      if (current.handle.includes("w")) {
+        x = o.x + dx;
+        w = o.w - dx;
+      }
+      if (current.handle.includes("e")) w = o.w + dx;
+      if (current.handle.includes("n")) {
+        y = o.y + dy;
+        h = o.h - dy;
+      }
+      if (current.handle.includes("s")) h = o.h + dy;
+      if (w < 20) {
+        if (current.handle.includes("w")) x = o.x + o.w - 20;
+        w = 20;
+      }
+      if (h < 20) {
+        if (current.handle.includes("n")) y = o.y + o.h - 20;
+        h = 20;
+      }
+      updateElements([{ id: o.id, patch: { x, y, w, h } }]);
+      return;
+    }
+
+    if (current.kind === "rotate") {
+      const cx = current.original.x + current.original.w / 2;
+      const cy = current.original.y + current.original.h / 2;
+      const angle = (Math.atan2(world.y - cy, world.x - cx) * 180) / Math.PI;
+      let rotation = current.original.rotation + (angle - current.startAngle);
+      if (e.shiftKey) rotation = Math.round(rotation / 15) * 15;
+      updateElements([{ id: current.original.id, patch: { rotation } }]);
+      return;
+    }
+
+    if (current.kind === "marquee") {
+      current.current = screen;
+      setMarquee({
+        x: Math.min(current.start.x, screen.x),
+        y: Math.min(current.start.y, screen.y),
+        w: Math.abs(screen.x - current.start.x),
+        h: Math.abs(screen.y - current.start.y),
+      });
+    }
+  };
+
+  const onPointerUp = () => {
+    const current = interaction.current;
+    if (current.kind === "drag" && current.moved) commit();
+    if (current.kind === "resize" || current.kind === "rotate") commit();
+    if (current.kind === "marquee") {
+      if (marquee && marquee.w > 3 && marquee.h > 3) {
+        const a = screenToWorld(viewport, current.start.x, current.start.y);
+        const b = screenToWorld(viewport, current.current.x, current.current.y);
+        const rect: Bounds = { x: a.x, y: a.y, w: b.x - a.x, h: b.y - a.y };
+        const hits = useCanvas
+          .getState()
+          .elements.filter((el) => rectsIntersect(elementBounds(el), rect))
+          .map((el) => el.id);
+        select(hits, current.additive);
+      }
+      setMarquee(null);
+    }
+    interaction.current = { kind: "none" };
+  };
+
+  const onWheel = (e: ReactWheelEvent) => {
+    e.preventDefault();
+    const screen = localPoint(e);
+    const isZoom = e.ctrlKey || e.metaKey || (Math.abs(e.deltaY) >= 100 && Math.abs(e.deltaX) < 1);
+    if (isZoom) zoomAt(screen, Math.exp(-e.deltaY * 0.002));
+    else panBy(-e.deltaX, -e.deltaY);
+  };
+
+  const onContextMenu = (e: ReactMouseEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    if (presentation) return;
+    const screen = localPoint(e);
+    setContextMenu({ x: screen.x, y: screen.y });
+  };
+
+  const onDrop = async (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const screen = localPoint(e);
+    const world = screenToWorld(viewport, screen.x, screen.y);
+    for (const file of Array.from(e.dataTransfer.files)) {
+      if (!file.type.startsWith("image/")) continue;
+      const base64 = await readFileAsBase64(file);
+      const path = await assetStore(file.name, base64);
+      addElementOfType("image", world, { src: convertFileSrc(path), fileName: file.name, caption: file.name });
+    }
+  };
+
+  useEffect(() => {
+    const onPaste = async (e: ClipboardEvent) => {
+      if (editingId) return;
+      const items = Array.from(e.clipboardData?.items ?? []);
+      const image = items.find((i) => i.type.startsWith("image/"));
+      if (!image) return;
+      const file = image.getAsFile();
+      if (!file) return;
+      e.preventDefault();
+      const base64 = await readFileAsBase64(file);
+      const path = await assetStore("pasted-image.png", base64);
+      const rect = containerRef.current?.getBoundingClientRect();
+      const world = screenToWorld(viewport, (rect?.width ?? 800) / 2, (rect?.height ?? 600) / 2);
+      addElementOfType("image", world, { src: convertFileSrc(path), caption: "Pasted image" });
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, [viewport, editingId, addElementOfType]);
+
+  const selected = selection.length === 1 ? elements.find((e) => e.id === selection[0]) : undefined;
+  const selBounds = unionBounds(elements.filter((e) => selection.includes(e.id)));
+  const screenBounds = selBounds
+    ? {
+        x: worldToScreen(viewport, selBounds.x, selBounds.y).x,
+        y: worldToScreen(viewport, selBounds.x, selBounds.y).y,
+        w: selBounds.w * viewport.zoom,
+        h: selBounds.h * viewport.zoom,
+      }
+    : null;
+
+  const showChrome = !presentation;
+
+  return (
+    <div
+      ref={containerRef}
+      data-surface
+      className={`m-surface appearance-${appearance} ${tool === "pan" || spaceDown.current ? "is-panning" : ""}`}
+      onPointerDown={onBackgroundPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerUp}
+      onWheel={onWheel}
+      onContextMenu={onContextMenu}
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={onDrop}
+    >
+      <div
+        className="m-world"
+        style={{
+          transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.zoom})`,
+        }}
+      >
+        <ConnectorLayer
+          elements={elements}
+          selection={selection}
+          appearance={appearance}
+          onSelect={(id, additive) => select([id], additive)}
+        />
+        {elements.map((el) => (
+          <div
+            key={el.id}
+            onPointerDown={(e) => onElementPointerDown(e, el)}
+            style={{ position: "absolute", left: 0, top: 0 }}
+          >
+            <ElementView
+              element={el}
+              appearance={appearance}
+              onUpdate={(patch) => updateElements([{ id: el.id, patch }])}
+              onEditStart={() => setEditingId(el.id)}
+            />
+          </div>
+        ))}
+      </div>
+
+      {showChrome && screenBounds && (
+        <div className="m-selection" style={{ ...screenBounds, pointerEvents: "none" }}>
+          {selected && (
+            <>
+              <div
+                className="m-rotate-handle"
+                style={{ left: screenBounds.w / 2, top: -28, pointerEvents: "auto" }}
+                onPointerDown={(e) => onRotatePointerDown(e, selected)}
+              />
+              {handles.map((handle) => {
+                const hx = handle.includes("w") ? 0 : handle.includes("e") ? screenBounds.w : screenBounds.w / 2;
+                const hy = handle.includes("n") ? 0 : handle.includes("s") ? screenBounds.h : screenBounds.h / 2;
+                return (
+                  <div
+                    key={handle}
+                    className={`m-handle m-handle-${handle}`}
+                    style={{ left: hx, top: hy, pointerEvents: "auto" }}
+                    onPointerDown={(e) => onHandlePointerDown(e, handle, selected)}
+                  />
+                );
+              })}
+            </>
+          )}
+        </div>
+      )}
+
+      {marquee && (
+        <div
+          className="m-marquee"
+          style={{ left: marquee.x, top: marquee.y, width: marquee.w, height: marquee.h }}
+        />
+      )}
+
+      {contextMenu && !presentation && (
+        <div
+          className="m-context-menu"
+          style={{ left: contextMenu.x, top: contextMenu.y }}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <button onClick={() => {
+            const s = useCanvas.getState();
+            s.paste(screenToWorld(viewport, contextMenu.x, contextMenu.y));
+            setContextMenu(null);
+          }}>Paste</button>
+          <button onClick={() => { useCanvas.getState().duplicateSelection(); setContextMenu(null); }}>Duplicate</button>
+          <button onClick={() => { useCanvas.getState().groupSelection(); setContextMenu(null); }}>Group</button>
+          <button onClick={() => { useCanvas.getState().ungroupSelection(); setContextMenu(null); }}>Ungroup</button>
+          <button onClick={() => { useCanvas.getState().reorder("front"); setContextMenu(null); }}>Bring to front</button>
+          <button onClick={() => { useCanvas.getState().reorder("back"); setContextMenu(null); }}>Send to back</button>
+          <button onClick={() => {
+            zoomToFit({ width: window.innerWidth, height: window.innerHeight }, true);
+            setContextMenu(null);
+          }}>Zoom to selection</button>
+          <button className="danger" onClick={() => { useCanvas.getState().deleteSelection(); setContextMenu(null); }}>Delete</button>
+        </div>
+      )}
+
+      {elements.length === 0 && (
+        <div className="m-empty-state">
+          <h2>Start with a thought.</h2>
+          <p>Pick a tool on the left and click anywhere to place it.</p>
+          <button onClick={() => { setTool("note"); }}>Add a sticky note</button>
+        </div>
+      )}
+    </div>
+  );
+}

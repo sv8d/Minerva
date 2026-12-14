@@ -1,3 +1,4 @@
+pub mod canvas;
 pub mod commands;
 pub mod models;
 
@@ -54,8 +55,18 @@ mod tests {
                 .fetch_one(&db)
                 .await
                 .unwrap();
+            let (elements,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM elements")
+                .fetch_one(&db)
+                .await
+                .unwrap();
+            let (assets,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM assets")
+                .fetch_one(&db)
+                .await
+                .unwrap();
             assert_eq!(projects, 0);
             assert_eq!(boards, 0);
+            assert_eq!(elements, 0);
+            assert_eq!(assets, 0);
         });
     }
 }

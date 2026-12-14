@@ -10,6 +10,13 @@
     "frontendDist": "../apps/web/dist"
   },
   "app": {
+    "security": {
+      "assetProtocol": {
+        "enable": true,
+        "scope": ["$APPDATA/com.minerva/assets/*"]
+      },
+      "capabilities": ["default"]
+    },
     "windows": [
       {
         "title": "MINERVA",

@@ -1,6 +1,6 @@
 # MINERVA — Project Documentation
 
-> Status: **Phase 1 complete** (application foundation)
+> Status: **Phase 2 complete** (canvas engine)
 > Last updated: 2026-12-14
 
 ---
@@ -305,17 +305,31 @@ Notes:
 - `cargo build` / `cargo test` in `src-tauri` — 3 unit tests passed (DTO camelCase serialization, migration schema creation, duplication semantics).
 - Launched `target/debug/minerva.exe` — app starts and stays running (no panic); DB file created. GUI interaction testing in this environment was not possible; interactions are wired through IPC and typechecked.
 
+### Phase 2 additions
+
+- **Canvas engine** (`apps/web/src/canvas-engine/`): world/screen coordinate transforms, infinite pan & zoom (wheel/trackpad, zoom-to-fit, zoom-to-selection), marquee and multi-selection, drag, resize, rotation (15° snap with Shift), grouping/ungrouping via frames, layer ordering, alignment tools, undo/redo, internal clipboard, duplicate, delete, context menu, keyboard shortcuts.
+- **Elements**: image cards (upload / drag & drop / Ctrl+V paste), sticky notes, text blocks, color swatches, web references, shapes (rectangle / ellipse / line), connectors with configurable endpoints, frames. Image annotations are editable in the property panel.
+- **Three appearances**: Studio (warm cork/paper styling), Canvas (white + dot grid), Board (clean, distraction-free). All three render the same board data; switching never mutates content.
+- **Presentation mode**: hides toolbars/handles, shows project/board title and frame-navigation buttons, exits at any time.
+- **Autosave**: debounced (600 ms) full-board element save via Rust `board_save_elements`, with flush on unmount; no DB writes during pointer movement. Status indicator in the workspace.
+- **Asset storage**: dropped/pasted images are written to `%APPDATA%\com.minerva\assets` by Rust `asset_store` and displayed via the Tauri asset protocol; no binary blobs in board JSON.
+- **IPC**: new commands `board_load_elements`, `board_save_elements`, `asset_store`; migration `002_elements.sql` (`elements`, `assets` tables).
+- **Verification**: frontend build passed; 6 Vitest tests passed (geometry round-trip, union bounds, add/undo/redo, duplicate, group/ungroup, delete-with-children); 3 Rust tests passed; app starts cleanly and DB contains all expected tables.
+
 ---
 
 ## 11. Current milestone
 
-**Phase 1 — complete.** Application foundation, design system seed, workspace dashboard, project/board shell, SQLite persistence, migrations, IPC, tests. Phase 0 was approved by the user before starting.
+**Phase 2 — complete.** Infinite canvas engine, all element types, three shared-data appearances, presentation mode, contextual property panel, autosave, and asset storage. Phases 0 and 1 were approved by the user before starting.
 
 ## 12. Known limitations
 
-- No canvas yet — no infinite canvas, elements, pan/zoom, appearances, or presentation mode (Phase 2).
-- No AI provider integration, identity area, product brief, development blueprint, or export (Phases 3–5).
-- No image/asset storage, library, or cloud sync (Phases 2–6).
+- No export (PNG/PDF/Markdown) yet; minimap and focus mode deferred to Phase 3.
+- No AI provider integration, identity area, product brief, or development blueprint (Phases 4–5).
+- No inspiration library or cloud sync (Phases 6).
+- Rotation uses an axis-aligned bounding box for resize; resizing a rotated element is not rotation-aware.
+- Connectors bind to element centers; endpoint positions cannot be attached to specific edges yet.
+- No image processing (resize/compression) in Rust yet; full-size images are stored as-is.
 - TS ↔ Rust domain types are mirrored manually (no codegen yet).
 - Placeholder app icon used for the Windows resource (a proper MINERVA icon should be designed before release).
 - `postcss.config.js` is present as a workaround for a Vite CSS config-resolution issue in this environment.
@@ -323,7 +337,7 @@ Notes:
 
 ## 13. Next steps
 
-1. **Phase 2 — Canvas engine**: implement the purpose-designed infinite canvas core behind a `CanvasEngine` interface (pan/zoom, selection, drag/resize/rotate, grouping, connectors, undo/redo, clipboard), the element types, autosave through Rust, and the three shared-data appearances (Studio / Canvas / Board).
-2. Add persistence commands for boards/elements (`board_save`, `element_save`, element batch upsert/debounced writes).
+1. **Phase 3 — Canvas refinement**: minimap, focus mode, layer management polish, image annotations surfaced in UI, export (PNG/PDF/selected area/full board/Markdown), improved large-board performance (memoized element views, profiling).
+2. **Phase 4 — AI Creative Director**: provider abstraction, context engine, explicit board analysis, palettes, naming, typography, UI/UX direction, ideation, creative directions, suggestion management.
 3. Replace the placeholder icon with a designed MINERVA app icon.
 4. Update this document after each milestone.

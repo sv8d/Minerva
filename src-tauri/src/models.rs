@@ -29,3 +29,23 @@ pub struct NewProjectInput {
     pub name: String,
     pub description: Option<String>,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct ElementDto {
+    pub id: String,
+    pub board_id: String,
+    #[serde(rename = "type")]
+    pub element_type: String,
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+    pub rotation: f64,
+    pub opacity: f64,
+    pub parent_id: Option<String>,
+    pub z: i64,
+    pub data: String,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
