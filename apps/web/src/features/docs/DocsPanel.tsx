@@ -20,13 +20,19 @@ export default function DocsPanel({ projectId }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  const load = async () => {
+  const load = async (keepSelection = false) => {
     let list = await docList(projectId);
     if (list.length === 0) {
       list = await docEnsure(projectId);
     }
     setDocs(list);
-    setSelectedId(list.length > 0 ? list[0].id : null);
+    setSelectedId((current) =>
+      keepSelection && current && list.some((d) => d.id === current)
+        ? current
+        : list.length > 0
+          ? list[0].id
+          : null
+    );
     const identity = await identityGet(projectId);
     setIdentity(identity);
   };
@@ -47,7 +53,14 @@ export default function DocsPanel({ projectId }: Props) {
   const save = async () => {
     if (!selected) return;
     await docSave({ ...selected, title: title.trim() || selected.title, content, updatedAt: Date.now() });
-    await load();
+    await load(true);
+  };
+
+  const regenerateDoc = async (doc: DocDto) => {
+    const { system, user } = docSectionPrompt(doc.kind, doc.title, doc.content);
+    const response = await aiRequest(system, user);
+    const parsed = parseDocSection(response.content);
+    await docSave({ ...doc, content: parsed.content });
   };
 
   const regenerate = async () => {
@@ -55,13 +68,29 @@ export default function DocsPanel({ projectId }: Props) {
     setBusy(true);
     setError("");
     try {
-      const { system, user } = docSectionPrompt(selected.kind, selected.title, selected.content);
-      const response = await aiRequest(system, user);
-      const parsed = parseDocSection(response.content);
-      await docSave({ ...selected, content: parsed.content });
-      await load();
+      await regenerateDoc(selected);
+      await load(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const fillEmptySections = async () => {
+    if (busy) return;
+    const empty = docs.filter((d) => d.content.trim().length === 0);
+    if (empty.length === 0) return;
+    setBusy(true);
+    setError("");
+    try {
+      for (const doc of empty) {
+        await regenerateDoc(doc);
+      }
+      await load(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      await load(true);
     } finally {
       setBusy(false);
     }
@@ -79,6 +108,7 @@ export default function DocsPanel({ projectId }: Props) {
       <div className="d-head">
         <strong>Product brief & blueprint</strong>
         <span>
+          <button onClick={() => void fillEmptySections()} disabled={busy} title="AI-generate every empty section">Fill empty</button>
           <button onClick={() => void exportDocs("markdown", projectId)} title="Export as Markdown">MD</button>
           <button onClick={() => void exportDocs("pdf", projectId)} title="Export as PDF">PDF</button>
           <button onClick={() => void load()} title="Refresh"><RefreshCw size={14} /></button>

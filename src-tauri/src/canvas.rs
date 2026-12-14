@@ -1,6 +1,32 @@
 use crate::models::ElementDto;
 use crate::AppState;
+use std::io::Cursor;
 use tauri::{command, AppHandle, Manager, State};
+
+pub const MAX_IMAGE_DIM: u32 = 2048;
+
+/// Downscales images whose longest edge exceeds `max_dim`, re-encoding in the
+/// same format. Undecodable or already-small inputs are returned unchanged.
+fn process_image(bytes: Vec<u8>, ext: &str, max_dim: u32) -> Vec<u8> {
+    let img = match image::load_from_memory(&bytes) {
+        Ok(img) => img,
+        Err(_) => return bytes,
+    };
+    if img.width().max(img.height()) <= max_dim {
+        return bytes;
+    }
+    let resized = img.thumbnail(max_dim, max_dim);
+    let mut out: Vec<u8> = Vec::new();
+    let format = match ext.to_ascii_lowercase().as_str() {
+        "jpg" | "jpeg" => image::ImageFormat::Jpeg,
+        "webp" => image::ImageFormat::WebP,
+        _ => image::ImageFormat::Png,
+    };
+    match resized.write_to(&mut Cursor::new(&mut out), format) {
+        Ok(()) => out,
+        Err(_) => bytes,
+    }
+}
 
 #[command]
 pub async fn board_load_elements(
@@ -75,6 +101,7 @@ pub async fn asset_store(
         .and_then(|e| e.to_str())
         .unwrap_or("png");
     let safe_ext: String = ext.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+    let bytes = process_image(bytes, &safe_ext, MAX_IMAGE_DIM);
     let assets_dir = app
         .path()
         .app_data_dir()
@@ -103,5 +130,56 @@ pub async fn export_write_file(path: String, base64_data: String) -> Result<(), 
         .decode(base64_data)
         .map_err(|e| e.to_string())?;
     std::fs::write(&path, bytes).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn encode_png(width: u32, height: u32) -> Vec<u8> {
+        let img = image::DynamicImage::new_rgb8(width, height);
+        let mut out = Vec::new();
+        img.write_to(&mut Cursor::new(&mut out), image::ImageFormat::Png)
+            .unwrap();
+        out
+    }
+
+    fn encode_jpeg(width: u32, height: u32) -> Vec<u8> {
+        let img = image::DynamicImage::new_rgb8(width, height);
+        let mut out = Vec::new();
+        img.write_to(&mut Cursor::new(&mut out), image::ImageFormat::Jpeg)
+            .unwrap();
+        out
+    }
+
+    #[test]
+    fn small_images_are_left_unchanged() {
+        let bytes = encode_png(100, 50);
+        assert_eq!(process_image(bytes.clone(), "png", 2048), bytes);
+    }
+
+    #[test]
+    fn large_images_are_downscaled_to_max_dim() {
+        let bytes = encode_png(3000, 100);
+        let out = process_image(bytes, "png", 2048);
+        let decoded = image::load_from_memory(&out).unwrap();
+        assert_eq!(decoded.width(), 2048);
+        assert!(decoded.height() < 100);
+    }
+
+    #[test]
+    fn large_jpegs_are_downscaled() {
+        let bytes = encode_jpeg(2600, 2600);
+        let out = process_image(bytes, "jpg", 2048);
+        let decoded = image::load_from_memory(&out).unwrap();
+        assert_eq!(decoded.width(), 2048);
+        assert_eq!(decoded.height(), 2048);
+    }
+
+    #[test]
+    fn undecodable_bytes_are_left_unchanged() {
+        let bytes = vec![1, 2, 3, 4, 5];
+        assert_eq!(process_image(bytes.clone(), "png", 2048), bytes);
+    }
 }
 

@@ -1,5 +1,7 @@
 import { useState } from "react";
-import { Plus, Save, Trash2 } from "lucide-react";
+import { ImagePlus, Plus, Save, Trash2 } from "lucide-react";
+import { convertFileSrc } from "@tauri-apps/api/core";
+import { assetStore } from "../../lib/api";
 import { identitySet } from "./api";
 import type { ProjectIdentityDto } from "./api";
 import { parseIdentity } from "./schemas";
@@ -12,6 +14,23 @@ interface Props {
 
 function str(value: unknown): string {
   return typeof value === "string" ? value : "";
+}
+
+function isLocalImageRef(ref: string): boolean {
+  return !/^https?:\/\//i.test(ref) && /\.(png|jpe?g|webp|gif|svg|bmp|ico)$/i.test(ref);
+}
+
+function LogoThumb({ refValue }: { refValue: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed || !isLocalImageRef(refValue)) return null;
+  return (
+    <img
+      className="lib-thumb"
+      src={convertFileSrc(refValue)}
+      alt=""
+      onError={() => setFailed(true)}
+    />
+  );
 }
 
 export default function IdentityEditor({ projectId, initial, onSaved }: Props) {
@@ -40,6 +59,23 @@ export default function IdentityEditor({ projectId, initial, onSaved }: Props) {
 
   const removeLogoRef = (index: number) => {
     update({ logoRefs: draft.logoRefs.filter((_, i) => i !== index) });
+  };
+
+  const uploadLogo = async (file: File | null) => {
+    if (!file) return;
+    try {
+      const base64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(file);
+      });
+      const path = await assetStore(file.name, base64);
+      update({ logoRefs: [...draft.logoRefs, path] });
+      setError("");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
   };
 
   const save = async () => {
@@ -118,6 +154,7 @@ export default function IdentityEditor({ projectId, initial, onSaved }: Props) {
       <strong>Logo refs</strong>
       {draft.logoRefs.map((r, i) => (
         <div key={i} className="d-identity-row">
+          <LogoThumb refValue={r} />
           <input value={r} placeholder="Path or URL" onChange={(e) => {
             const logoRefs = [...draft.logoRefs];
             logoRefs[i] = e.target.value;
@@ -127,6 +164,15 @@ export default function IdentityEditor({ projectId, initial, onSaved }: Props) {
         </div>
       ))}
       <button onClick={addLogoRef}><Plus size={14} /> Add logo ref</button>
+      <label className="d-identity-row" title="Upload a logo image">
+        <ImagePlus size={14} /> Upload logo
+        <input
+          type="file"
+          accept="image/*"
+          hidden
+          onChange={(e) => void uploadLogo(e.target.files?.[0] ?? null)}
+        />
+      </label>
 
       <button onClick={() => void save()}><Save size={14} /> Save identity</button>
       {error && <p className="d-error">{error}</p>}

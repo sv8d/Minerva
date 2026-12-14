@@ -388,6 +388,19 @@ Notes:
 - Frontend build passed; 41 Vitest tests passed.
 - Rust `cargo build` / `cargo test` passed (6 tests, incl. `library_items` migration assertion).
 
+### Remaining-work pass (transport verification, logo uploads, bulk docs, postcss fix, image downscaling)
+
+- **Supabase transport verified over real HTTP**: `transport.test.ts` spins up a local fake PostgREST server (GET select / POST upsert / DELETE `id=in.(...)`, apikey check) and exercises `createSupabaseTransport` + a full `runSync` round-trip (push → no-op → delete) through actual HTTP. Live-project verification still needs credentials; the wire format is now proven locally.
+- **Logo uploads**: `IdentityEditor` gained an "Upload logo" file picker (stores via `asset_store`, appends the path to `logoRefs`) and renders thumbnails for local image refs (manual URLs/paths still editable as text).
+- **Bulk doc generation**: DocsPanel "Fill empty" button regenerates every empty brief/blueprint section sequentially via the AI provider (stops on first error, keeps already-saved sections); save/regenerate now preserve the selected section.
+- **PostCSS workaround removed**: root cause found — a UTF-8 BOM in root `package.json` broke Vite's PostCSS config search. BOM stripped; `apps/web/postcss.config.js` deleted; `@types/node` added as a devDependency (needed by the HTTP transport test).
+- **Image downscaling in Rust**: `asset_store` now runs `process_image` (new `image` crate dependency, png/jpeg/webp features): images with a longest edge over 2048px are thumbnailed and re-encoded in the same format; small/undecodable inputs are stored unchanged. 4 new Rust unit tests.
+
+### Remaining-work verification
+
+- Frontend build passed (without `postcss.config.js`); 45 Vitest tests passed.
+- Rust `cargo build` / `cargo test` passed (10 tests, incl. 4 image-processing tests).
+
 ---
 
 ## 11. Current milestone
@@ -396,16 +409,16 @@ Notes:
 
 ## 12. Known limitations
 
-- Identity editing supports the implemented fields; additional branding metadata (e.g. richer logo asset handling) may be extended in a later phase.
-- Brief/blueprint sections are created with empty content; full content authoring is manual (per-section regeneration is AI-assisted).
+- Identity editing supports the implemented fields; logo refs accept uploaded image assets (stored via `asset_store`) or manual paths/URLs, with thumbnails for local image files. Richer branding metadata may be extended later.
+- Brief/blueprint sections are created with empty content; full content authoring is manual (per-section regeneration is AI-assisted, and "Fill empty" bulk-generates all empty sections).
 - Cloud sync has no per-user accounts: everyone sharing a Supabase project sees the same dataset (scope access with RLS/auth policies). Project identity records carry `updatedAt = 0` (identity has no timestamp column), so identity conflicts are hash-driven only. Live Supabase testing still needs a real project (URL + anon key) and applying `supabase/schema.sql`.
 - Rotation uses an axis-aligned bounding box for resize; resizing a rotated element is not rotation-aware.
 - Connectors bind to element centers; endpoint positions cannot be attached to specific edges yet.
-- No image processing (resize/compression) in Rust yet; full-size images are stored as-is.
+- Images are downscaled in Rust on store (longest edge capped at 2048px, re-encoded as PNG/JPEG/WebP); formats the `image` crate cannot decode are stored as-is.
 - PNG/PDF export renders board content as SVG→canvas; exact CSS appearance (e.g. texture) is approximated, and images added before Phase 3 without `assetPath` appear as placeholders.
 - Large-board performance has been improved with memoized element rows, but no formal profiling has been done yet.
 - TS ↔ Rust domain types are mirrored manually (no codegen yet).
-- `postcss.config.js` is present as a workaround for a Vite CSS config-resolution issue in this environment.
+- The former `postcss.config.js` workaround was removed: its root cause was a UTF-8 BOM in the root `package.json` breaking Vite's PostCSS config search; the BOM was stripped and builds pass without the file. Keep `package.json` files BOM-free.
 - No logging framework yet; a single startup `eprintln!` reports the DB path.
 
 ## 13. Next steps
