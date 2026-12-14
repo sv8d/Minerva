@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildProjectContext } from "./context";
+import { mergeDirections, type DirectionItem } from "./directions";
 import { parseSuggestion } from "./schemas";
 import type { CanvasElement } from "../../canvas-engine/types";
 
@@ -19,6 +20,21 @@ describe("AI structured outputs", () => {
   it("rejects malformed suggestions", () => {
     expect(() => parseSuggestion("palette", JSON.stringify({ colors: [] }))).toThrow();
     expect(() => parseSuggestion("naming", "not json")).toThrow();
+  });
+
+  it("merges two directions with deduplicated palette", () => {
+    const a: DirectionItem = {
+      name: "Aurora", description: "Calm", personality: "Serene", palette: ["#111111", "#222222"],
+      typography: "Serif", uiDirection: "Calm layout", rationale: "a",
+    };
+    const b: DirectionItem = {
+      name: "Ember", description: "Bold", personality: "Bold", palette: ["#222222", "#333333"],
+      typography: "Grotesk", uiDirection: "Bold layout", rationale: "b",
+    };
+    const m = mergeDirections(a, b);
+    expect(m.name).toBe("Aurora + Ember");
+    expect(m.palette).toEqual(["#111111", "#222222", "#333333"]);
+    expect(m.typography).toBe("Serif / Grotesk");
   });
 
   it("prepares compact project context with annotations and decisions", () => {

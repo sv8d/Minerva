@@ -20,6 +20,7 @@ import {
   type SuggestionStatus,
 } from "./api";
 import { buildProjectContext } from "./context";
+import { mergeDirections, type DirectionItem } from "./directions";
 import { SYSTEM_PROMPT, TASKS, userPrompt } from "./prompts";
 import { parseSuggestion, type SuggestionKind } from "./schemas";
 
@@ -45,7 +46,21 @@ function obj(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" ? (value as Record<string, unknown>) : {};
 }
 
-function SuggestionView({ kind, value }: { kind: SuggestionKind; value: unknown }) {
+function SuggestionView({
+  kind,
+  value,
+  onCompare,
+  onCombine,
+  comparePair,
+  combined,
+}: {
+  kind: SuggestionKind;
+  value: unknown;
+  onCompare?: (i: number) => void;
+  onCombine?: (i: number) => void;
+  comparePair?: { a: DirectionItem; b: DirectionItem } | null;
+  combined?: DirectionItem | null;
+}) {
   const data = obj(value);
   if (kind === "palette") {
     return (
@@ -86,21 +101,50 @@ function SuggestionView({ kind, value }: { kind: SuggestionKind; value: unknown 
     );
   }
   if (kind === "directions") {
+    const dirs = asArray(obj(value).directions).map((d) => obj(d) as unknown as DirectionItem);
     return (
-      <div className="ai-list">
-        {asArray(data.directions).map((d, i) => {
-          const dir = obj(d);
-          return (
+      <div>
+        <div className="ai-list">
+          {dirs.map((dir, i) => (
             <div key={i} className="ai-item">
-              <strong>{str(dir.name)}</strong>
-              <p>{str(dir.description)}</p>
-              <small>Personality: {str(dir.personality)}</small>
-              <small>Palette: {asArray(dir.palette).join(", ")}</small>
-              <small>Type: {str(dir.typography)}</small>
-              <small>UI: {str(dir.uiDirection)}</small>
+              <strong>{dir.name}</strong>
+              <p>{dir.description}</p>
+              <small>Personality: {dir.personality}</small>
+              <small>Palette: {dir.palette.join(", ")}</small>
+              <small>Type: {dir.typography}</small>
+              <small>UI: {dir.uiDirection}</small>
+              <div className="ai-actions">
+                <button onClick={() => onCompare?.(i)}>Compare</button>
+                <button onClick={() => onCombine?.(i)}>Combine</button>
+              </div>
             </div>
-          );
-        })}
+          ))}
+        </div>
+        {comparePair && (
+          <div className="ai-compare">
+            {[comparePair.a, comparePair.b].map((d, i) => (
+              <div key={i} className="ai-compare-col">
+                <strong>{d.name}</strong>
+                <p>{d.description}</p>
+                <small>Personality: {d.personality}</small>
+                <small>Palette: {d.palette.join(", ")}</small>
+                <small>Type: {d.typography}</small>
+                <small>UI: {d.uiDirection}</small>
+              </div>
+            ))}
+          </div>
+        )}
+        {combined && (
+          <div className="ai-item">
+            <strong>Combined: {combined.name}</strong>
+            <p>{combined.description}</p>
+            <small>Personality: {combined.personality}</small>
+            <small>Palette: {combined.palette.join(", ")}</small>
+            <small>Type: {combined.typography}</small>
+            <small>UI: {combined.uiDirection}</small>
+            <small>Rationale: {combined.rationale}</small>
+          </div>
+        )}
       </div>
     );
   }
@@ -134,6 +178,8 @@ export default function AIPanel({ projectId, onClose }: Props) {
   const [usage, setUsage] = useState<number | null>(null);
   const [modifyText, setModifyText] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
+  const [comparePair, setComparePair] = useState<{ a: DirectionItem; b: DirectionItem } | null>(null);
+  const [combined, setCombined] = useState<DirectionItem | null>(null);
   const requestId = useRef(0);
 
   useEffect(() => {
@@ -151,6 +197,25 @@ export default function AIPanel({ projectId, onClose }: Props) {
   }, [projectId]);
 
   const project = projects.find((p) => p.id === projectId);
+
+  const directionsOfValue = (value: unknown): DirectionItem[] =>
+    asArray(obj(value).directions).map((d) => obj(d) as unknown as DirectionItem);
+
+  const handleCompare = (i: number) => {
+    if (!current) return;
+    const dirs = directionsOfValue(current.value);
+    if (dirs.length < 2) return;
+    const [a, b] = i === 0 ? [dirs[0], dirs[1]] : [dirs[0], dirs[i]];
+    setComparePair({ a, b });
+  };
+
+  const handleCombine = (i: number) => {
+    if (!current) return;
+    const dirs = directionsOfValue(current.value);
+    if (dirs.length < 2) return;
+    const [a, b] = i === 0 ? [dirs[0], dirs[1]] : [dirs[i], dirs[0]];
+    setCombined(mergeDirections(a, b));
+  };
 
   const generate = async (selectedKind: SuggestionKind) => {
     const id = ++requestId.current;
@@ -332,7 +397,14 @@ export default function AIPanel({ projectId, onClose }: Props) {
             </>
           ) : (
             <>
-              <SuggestionView kind={current.suggestion.kind as SuggestionKind} value={current.value} />
+              <SuggestionView
+                kind={current.suggestion.kind as SuggestionKind}
+                value={current.value}
+                onCompare={handleCompare}
+                onCombine={handleCombine}
+                comparePair={comparePair}
+                combined={combined}
+              />
               <div className="ai-actions">
                 <button onClick={() => void setStatus("accepted")}><Check size={13} /> Accept</button>
                 <button onClick={() => void setStatus("rejected")}><X size={13} /> Reject</button>
