@@ -136,7 +136,6 @@ export default function CanvasWorkspace({ projectId, boardId }: Props) {
       else if (mod && key === "y") { e.preventDefault(); s.redo(); }
       else if (mod && key === "c") { e.preventDefault(); s.copySelection(); }
       else if (mod && key === "x") { e.preventDefault(); s.cutSelection(); }
-      else if (mod && key === "v") { e.preventDefault(); s.paste(); }
       else if (mod && key === "d") { e.preventDefault(); s.duplicateSelection(); }
       else if (mod && key === "a") { e.preventDefault(); s.select(s.elements.map((el) => el.id)); }
       else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); s.deleteSelection(); }

@@ -335,18 +335,29 @@ export default function CanvasSurface() {
 
   useEffect(() => {
     const onPaste = async (e: ClipboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target.isContentEditable)) return;
       if (editingId) return;
       const items = Array.from(e.clipboardData?.items ?? []);
       const image = items.find((i) => i.type.startsWith("image/"));
-      if (!image) return;
-      const file = image.getAsFile();
-      if (!file) return;
+      if (image) {
+        const file = image.getAsFile();
+        if (!file) return;
+        e.preventDefault();
+        try {
+          const base64 = await readFileAsBase64(file);
+          const path = await assetStore(`pasted-${Date.now()}.png`, base64);
+          const rect = containerRef.current?.getBoundingClientRect();
+          const world = screenToWorld(viewport, (rect?.width ?? 800) / 2, (rect?.height ?? 600) / 2);
+          addElementOfType("image", world, { src: convertFileSrc(path), assetPath: path, caption: "Pasted image" });
+        } catch (error) {
+          console.error("Image paste failed", error);
+        }
+        return;
+      }
+      // No image on the clipboard: Ctrl+V pastes canvas elements from the internal clipboard.
       e.preventDefault();
-      const base64 = await readFileAsBase64(file);
-      const path = await assetStore("pasted-image.png", base64);
-      const rect = containerRef.current?.getBoundingClientRect();
-      const world = screenToWorld(viewport, (rect?.width ?? 800) / 2, (rect?.height ?? 600) / 2);
-      addElementOfType("image", world, { src: convertFileSrc(path), assetPath: path, caption: "Pasted image" });
+      useCanvas.getState().paste();
     };
     window.addEventListener("paste", onPaste);
     return () => window.removeEventListener("paste", onPaste);
