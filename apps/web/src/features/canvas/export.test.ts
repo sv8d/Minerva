@@ -67,6 +67,19 @@ describe("board export", () => {
     expect(result.svg).toContain('y2="25"');
   });
 
+  it("embeds inline data-URI images without assetPath", async () => {
+    const tinyPng = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII=";
+    const result = await buildSvg({
+      elements: [el("img1", "image", { src: tinyPng, caption: "Legacy" })],
+      selection: [],
+      appearance: "canvas",
+      projectName: "Test",
+      boardName: "Board",
+    });
+    expect(result.svg).toContain("data:image/png;base64,");
+    expect(result.svg).toContain("Legacy");
+  });
+
   it("defaults connectors to element centers without sides", async () => {
     const from = { ...el("a", "note", { text: "A" }), x: 0, y: 0, w: 100, h: 50 };
     const to = { ...el("b", "note", { text: "B" }), x: 300, y: 0, w: 100, h: 50 };

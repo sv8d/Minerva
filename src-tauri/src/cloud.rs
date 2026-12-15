@@ -1,5 +1,5 @@
 use crate::models::CloudConfigDto;
-use crate::AppState;
+use crate::{log_commands, AppState};
 use tauri::{command, State};
 
 async fn load_config(state: &State<'_, AppState>) -> Result<Option<CloudConfigDto>, String> {
@@ -36,5 +36,6 @@ pub async fn cloud_config_set(
     .execute(&mut *conn)
     .await
     .map_err(|e| e.to_string())?;
+    log_commands::info(&state, &format!("Cloud config saved (url: {})", config.url));
     Ok(())
 }

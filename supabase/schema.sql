@@ -1,18 +1,16 @@
 -- MINERVA cloud sync schema (Supabase / PostgreSQL)
 --
--- Run this in your Supabase project's SQL editor once, then paste your
--- project URL and anon key into MINERVA's Cloud panel.
+-- Run in your Supabase project's SQL editor once, then paste your project URL
+-- and anon key into MINERVA's Cloud panel. Sign in with an email/password
+-- account in the Cloud panel to scope rows to that user.
 --
--- Each table mirrors one local entity type. Rows are upserted by `id`;
--- `payload` holds the full JSON DTO, `hash` is the client's content hash
--- used for conflict detection, and `updated_at` is epoch milliseconds.
---
--- SECURITY: the policies below are permissive examples so sync works out
--- of the box. Restrict them per authenticated user (e.g. using auth.uid())
--- before using this schema with real user data.
+-- user_id defaults to auth.uid() from the signed-in JWT; RLS ensures a user
+-- can only read/write their own rows. The anon key alone cannot read anything
+-- until a user signs in (no permissive policies).
 
 create table if not exists projects (
   id text primary key,
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
   project_id text,
   payload jsonb not null,
   hash text not null,
@@ -21,6 +19,7 @@ create table if not exists projects (
 
 create table if not exists boards (
   id text primary key,
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
   project_id text,
   payload jsonb not null,
   hash text not null,
@@ -29,6 +28,7 @@ create table if not exists boards (
 
 create table if not exists elements (
   id text primary key,
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
   project_id text,
   payload jsonb not null,
   hash text not null,
@@ -37,6 +37,7 @@ create table if not exists elements (
 
 create table if not exists project_identity (
   id text primary key,
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
   project_id text,
   payload jsonb not null,
   hash text not null,
@@ -45,6 +46,7 @@ create table if not exists project_identity (
 
 create table if not exists docs (
   id text primary key,
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
   project_id text,
   payload jsonb not null,
   hash text not null,
@@ -57,13 +59,29 @@ alter table elements enable row level security;
 alter table project_identity enable row level security;
 alter table docs enable row level security;
 
-create policy "minerva_sync_all_projects" on projects
-  for all using (true) with check (true);
-create policy "minerva_sync_all_boards" on boards
-  for all using (true) with check (true);
-create policy "minerva_sync_all_elements" on elements
-  for all using (true) with check (true);
-create policy "minerva_sync_all_identity" on project_identity
-  for all using (true) with check (true);
-create policy "minerva_sync_all_docs" on docs
-  for all using (true) with check (true);
+-- One policy per operation per table, scoped to auth.uid().
+do $$
+declare t text;
+begin
+  foreach t in array array['projects','boards','elements','project_identity','docs'] loop
+    execute format('drop policy if exists minerva_select on %I', t);
+    execute format('drop policy if exists minerva_insert on %I', t);
+    execute format('drop policy if exists minerva_update on %I', t);
+    execute format('drop policy if exists minerva_delete on %I', t);
+    execute format('create policy minerva_select on %I for select to authenticated using (auth.uid() = user_id)', t);
+    execute format('create policy minerva_insert on %I for insert to authenticated with check (auth.uid() = user_id)', t);
+    execute format('create policy minerva_update on %I for update to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id)', t);
+    execute format('create policy minerva_delete on %I for delete to authenticated using (auth.uid() = user_id)', t);
+  end loop;
+end $$;
+
+-- Realtime (optional; only exists on hosted Supabase).
+do $$
+declare t text;
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    foreach t in array array['projects','boards','elements','project_identity','docs'] loop
+      execute format('alter publication supabase_realtime add table %I', t);
+    end loop;
+  end if;
+end $$;

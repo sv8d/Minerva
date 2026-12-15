@@ -96,7 +96,7 @@ export async function buildLocalRecords(adapter: IStorageAdapter): Promise<SyncR
     }
     const identity = await adapter.getIdentity(project.id);
     if (identity) {
-      records.push(recordFrom("project_identity", project.id, project.id, identity as ProjectIdentityDto, 0));
+      records.push(recordFrom("project_identity", project.id, project.id, identity as ProjectIdentityDto, identity.updatedAt ?? 0));
     }
     const docs = await adapter.listDocs(project.id);
     for (const doc of docs) {
@@ -245,11 +245,15 @@ export function resolveRestBase(rawUrl: string): string {
   return `${trimmed}/rest/v1`;
 }
 
-export function createSupabaseTransport(config: CloudConfigDto): CloudTransport {
+export function createSupabaseTransport(
+  config: CloudConfigDto,
+  accessToken: string | null = null
+): CloudTransport {
   const restBase = resolveRestBase(config.url);
+  const bearer = accessToken || config.anonKey;
   const headers = {
     apikey: config.anonKey,
-    Authorization: `Bearer ${config.anonKey}`,
+    Authorization: `Bearer ${bearer}`,
     "Content-Type": "application/json",
   };
 

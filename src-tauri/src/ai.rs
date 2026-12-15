@@ -1,5 +1,5 @@
 use crate::models::{AcceptedDecisionDto, AiResponseDto, AiSettingsDto, AiSuggestionDto};
-use crate::AppState;
+use crate::{log_commands, AppState};
 use keyring::Entry;
 use serde_json::{json, Value};
 use tauri::{command, State};
@@ -68,7 +68,8 @@ pub async fn ai_request(
     user: String,
 ) -> Result<AiResponseDto, String> {
     let settings = load_settings(&state).await?;
-    let provider = settings.provider;
+    let provider = settings.provider.clone();
+    log_commands::info(&state, &format!("AI request via {}", provider));
     let key = entry(&provider)?
         .get_password()
         .map_err(|_| format!("No API key stored for {}", provider))?;

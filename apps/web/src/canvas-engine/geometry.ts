@@ -158,6 +158,27 @@ export function resizeElement(el: CanvasElement, handle: string, world: Point): 
   return { x: newCenter.x - w / 2, y: newCenter.y - h / 2, w, h };
 }
 
+/** Elements whose bounds intersect the viewport (plus margin), for render culling. */
+export function visibleElements(
+  elements: CanvasElement[],
+  viewport: Viewport,
+  size: { width: number; height: number },
+  margin = 200
+): CanvasElement[] {
+  const b: Bounds = {
+    x: -viewport.x / viewport.zoom - margin,
+    y: -viewport.y / viewport.zoom - margin,
+    w: size.width / viewport.zoom + margin * 2,
+    h: size.height / viewport.zoom + margin * 2,
+  };
+  return elements.filter((el) =>
+    rectsIntersect(
+      el.type === "connector" ? connectorLineBounds(el, elements) : rotatedBounds(el),
+      b
+    )
+  );
+}
+
 export type ConnectorSide = "center" | "top" | "right" | "bottom" | "left";
 
 export const CONNECTOR_SIDES: ConnectorSide[] = ["center", "top", "right", "bottom", "left"];

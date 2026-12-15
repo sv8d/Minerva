@@ -3,13 +3,14 @@ import { connectorAnchor } from "./geometry";
 
 interface Props {
   elements: CanvasElement[];
+  allElements: CanvasElement[];
   selection: string[];
   appearance: Appearance;
   onSelect: (id: string, additive: boolean) => void;
 }
 
-export default function ConnectorLayer({ elements, selection, appearance, onSelect }: Props) {
-  const byId = new Map(elements.map((e) => [e.id, e]));
+export default function ConnectorLayer({ elements, allElements, selection, appearance, onSelect }: Props) {
+  const byId = new Map(allElements.map((e) => [e.id, e]));
   const connectors = elements.filter((e) => e.type === "connector");
   if (connectors.length === 0) return null;
 

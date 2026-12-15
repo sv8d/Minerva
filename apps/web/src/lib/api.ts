@@ -1,5 +1,18 @@
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import { isTauriEnvironment } from "../features/storage/types";
+import type {
+  BoardDto,
+  ElementDto,
+  ProjectDto,
+} from "./generated-types";
+
+export type { BoardDto, ElementDto, ProjectDto } from "./generated-types";
+
+// Input DTO: serde accepts an omitted Option<String>, so description is optional here.
+export interface NewProjectInput {
+  name: string;
+  description?: string | null;
+}
 
 /**
  * Tauri invoke with a friendly error when the frontend runs in a plain
@@ -12,29 +25,6 @@ export async function invoke<T>(cmd: string, args?: Record<string, unknown>): Pr
     );
   }
   return tauriInvoke<T>(cmd, args);
-}
-
-export interface ProjectDto {
-  id: string;
-  name: string;
-  description: string | null;
-  archived: boolean;
-  favorite: boolean;
-  createdAt: number;
-  updatedAt: number;
-}
-
-export interface BoardDto {
-  id: string;
-  projectId: string;
-  name: string;
-  createdAt: number;
-  updatedAt: number;
-}
-
-export interface NewProjectInput {
-  name: string;
-  description?: string | null;
 }
 
 export async function projectList(): Promise<ProjectDto[]> {
@@ -79,23 +69,6 @@ export async function projectSave(project: ProjectDto): Promise<void> {
 
 export async function boardList(projectId: string): Promise<BoardDto[]> {
   return invoke("board_list", { projectId });
-}
-
-export interface ElementDto {
-  id: string;
-  boardId: string;
-  type: string;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  rotation: number;
-  opacity: number;
-  parentId: string | null;
-  z: number;
-  data: string;
-  createdAt: number;
-  updatedAt: number;
 }
 
 export async function boardLoadElements(boardId: string): Promise<ElementDto[]> {

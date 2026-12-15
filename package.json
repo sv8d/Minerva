@@ -9,6 +9,7 @@
     "dev": "npm run dev --workspace apps/web",
     "build": "npm run build --workspace apps/web",
     "check": "tsc -b --pretty false",
+    "types:generate": "node scripts/generate-types.mjs",
     "tauri": "tauri"
   },
   "devDependencies": {

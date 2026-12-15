@@ -65,6 +65,7 @@ async function svgFor(el: CanvasElement): Promise<string> {
       return wrap(s(d.text));
     case "image": {
       const path = s(d.assetPath);
+      const src = s(d.src);
       let image = "";
       if (path) {
         try {
@@ -74,6 +75,25 @@ async function svgFor(el: CanvasElement): Promise<string> {
           image = `<image href="data:${mime};base64,${base64}" ${box} preserveAspectRatio="xMidYMid slice"/>`;
         } catch {
           image = `<rect ${box} fill="#e7e5e4"/>`;
+        }
+      } else if (src.startsWith("data:")) {
+        // Images created before asset storage (or pasted as data URLs) are embedded directly.
+        image = `<image href="${esc(src)}" ${box} preserveAspectRatio="xMidYMid slice"/>`;
+      } else if (src) {
+        // Remote URLs: try to inline via fetch; fall back to a live href.
+        try {
+          const response = await fetch(src);
+          if (!response.ok) throw new Error("fetch failed");
+          const blob = await response.blob();
+          const dataUrl = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result));
+            reader.onerror = () => reject(reader.error);
+            reader.readAsDataURL(blob);
+          });
+          image = `<image href="${esc(dataUrl)}" ${box} preserveAspectRatio="xMidYMid slice"/>`;
+        } catch {
+          image = `<image href="${esc(src)}" ${box} preserveAspectRatio="xMidYMid slice"/>`;
         }
       } else {
         image = `<rect ${box} fill="#e7e5e4"/>`;

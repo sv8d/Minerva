@@ -1,37 +1,12 @@
 import { invoke } from "../../lib/api";
 
-export interface IdentityColorDto {
-  name: string;
-  hex: string;
-}
-
-export interface TypographyDto {
-  headingFont: string;
-  bodyFont: string;
-  personality: string;
-  usage: string;
-  rationale: string;
-}
-
-export interface ProjectIdentityDto {
-  name: string;
-  tagline: string;
-  description: string | null;
-  personality: string;
-  palette: IdentityColorDto[];
-  typography: TypographyDto;
-  logoRefs: string[];
-  visualDirection: string;
-}
-
-export interface DocDto {
-  id: string;
-  projectId: string;
-  kind: string;
-  title: string;
-  content: string;
-  updatedAt: number;
-}
+export type {
+  DocDto,
+  IdentityColorDto,
+  ProjectIdentityDto,
+  TypographyDto,
+} from "../../lib/generated-types";
+import type { DocDto, ProjectIdentityDto } from "../../lib/generated-types";
 
 export async function identityGet(projectId: string): Promise<ProjectIdentityDto> {
   return invoke("identity_get", { projectId });

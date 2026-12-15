@@ -57,6 +57,7 @@ fn default_identity(name: &str) -> ProjectIdentityDto {
         },
         logo_refs: Vec::new(),
         visual_direction: String::new(),
+        updated_at: 0,
     }
 }
 
@@ -93,15 +94,19 @@ async fn fetch_identity(
     conn: &mut sqlx::SqliteConnection,
     project_id: &str,
 ) -> Result<ProjectIdentityDto, String> {
-    let row: Option<(String,)> = sqlx::query_as::<_, (String,)>(
-        "SELECT kv FROM project_identity WHERE project_id = ?1",
+    let row: Option<(String, i64)> = sqlx::query_as::<_, (String, i64)>(
+        "SELECT kv, updated_at FROM project_identity WHERE project_id = ?1",
     )
     .bind(project_id)
     .fetch_optional(&mut *conn)
     .await
     .map_err(|e| e.to_string())?;
-    if let Some((kv,)) = row {
-        return serde_json::from_str(&kv).map_err(|e| e.to_string());
+    if let Some((kv, updated_at)) = row {
+        let mut identity: ProjectIdentityDto = serde_json::from_str(&kv).map_err(|e| e.to_string())?;
+        if identity.updated_at == 0 && updated_at > 0 {
+            identity.updated_at = updated_at;
+        }
+        return Ok(identity);
     }
     let project = fetch_project_by_id(conn, project_id).await?;
     Ok(default_identity(&project.name))
@@ -140,13 +145,16 @@ pub async fn identity_set(
     let db = state.db.clone();
     let mut conn = db.acquire().await.map_err(|e| e.to_string())?;
     ensure_project_exists(&mut *conn, &project_id).await?;
+    let now = now_ms();
+    let identity = ProjectIdentityDto { updated_at: now, ..identity };
     let raw = serde_json::to_string(&identity).map_err(|e| e.to_string())?;
     sqlx::query(
-        "INSERT INTO project_identity (project_id, kv) VALUES (?1, ?2)
-         ON CONFLICT(project_id) DO UPDATE SET kv = excluded.kv",
+        "INSERT INTO project_identity (project_id, kv, updated_at) VALUES (?1, ?2, ?3)
+         ON CONFLICT(project_id) DO UPDATE SET kv = excluded.kv, updated_at = excluded.updated_at",
     )
     .bind(&project_id)
     .bind(raw)
+    .bind(now)
     .execute(&mut *conn)
     .await
     .map_err(|e| e.to_string())?;

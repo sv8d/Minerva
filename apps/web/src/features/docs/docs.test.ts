@@ -19,6 +19,7 @@ const identity: ProjectIdentityDto = {
   },
   logoRefs: ["logo.png"],
   visualDirection: "Calm grid",
+  updatedAt: 1,
 };
 
 const docs: DocDto[] = [

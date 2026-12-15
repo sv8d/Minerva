@@ -4,15 +4,18 @@ pub mod commands;
 pub mod cloud;
 pub mod docs;
 pub mod library;
+pub mod logger;
+pub mod log_commands;
 pub mod models;
 
 pub struct AppState {
     pub db: sqlx::SqlitePool,
+    pub logger: std::sync::Arc<logger::Logger>,
 }
 
 impl AppState {
-    pub fn new(db: sqlx::SqlitePool) -> Self {
-        Self { db }
+    pub fn new(db: sqlx::SqlitePool, logger: std::sync::Arc<logger::Logger>) -> Self {
+        Self { db, logger }
     }
 }
 

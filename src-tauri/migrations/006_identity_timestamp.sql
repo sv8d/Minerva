@@ -1,0 +1,1 @@
+ALTER TABLE project_identity ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0;

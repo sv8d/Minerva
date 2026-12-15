@@ -66,7 +66,7 @@ describe("IndexedDbAdapter", () => {
 
     await adapter.putIdentity(projectId, {
       name: "Aurora", tagline: "Plan", description: "Desc", personality: "Warm",
-      palette: [{ name: "Primary", hex: "#c2410c" }], logoRefs: ["logo.png"], visualDirection: "Calm",
+      palette: [{ name: "Primary", hex: "#c2410c" }], logoRefs: ["logo.png"], visualDirection: "Calm", updatedAt: 5,
       typography: { headingFont: "Inter", bodyFont: "Inter", personality: "Neutral", usage: "UI", rationale: "Readable" },
     });
     const identity = await adapter.getIdentity(projectId);

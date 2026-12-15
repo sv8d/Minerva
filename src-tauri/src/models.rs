@@ -115,6 +115,7 @@ pub struct ProjectIdentityDto {
     pub typography: TypographyDto,
     pub logo_refs: Vec<String>,
     pub visual_direction: String,
+    pub updated_at: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Cloud, RefreshCw, Save } from "lucide-react";
 import { createStorageAdapter } from "../storage";
-import { cloudConfigGet, cloudConfigSet, hasCloudConfig, type CloudConfigDto } from "./api";
+import { cloudConfigGet, cloudConfigSet, cloudSignIn, cloudSignOut, cloudTokenGet, hasCloudConfig, type CloudConfigDto } from "./api";
 import {
   createSupabaseTransport,
   loadBaseHashes,
@@ -23,6 +23,9 @@ function summarize(payload: unknown): string {
 export default function CloudPanel() {
   const [url, setUrl] = useState("");
   const [anonKey, setAnonKey] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [token, setToken] = useState<string | null>(null);
   const [configured, setConfigured] = useState(false);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
@@ -40,6 +43,7 @@ export default function CloudPanel() {
           setConfigured(hasCloudConfig(config));
         }
         setBaseHashes(loadBaseHashes());
+        setToken(cloudTokenGet());
       } catch (e) {
         setError(e instanceof Error ? e.message : String(e));
       }
@@ -58,6 +62,27 @@ export default function CloudPanel() {
     setStatus("Cloud settings saved.");
   };
 
+  const signIn = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      const value = await cloudSignIn(url.trim(), anonKey.trim(), email.trim(), password);
+      setToken(value);
+      setPassword("");
+      setStatus("Signed in. Sync is now scoped to your account.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const signOut = () => {
+    cloudSignOut();
+    setToken(null);
+    setStatus("Signed out.");
+  };
+
   const syncNow = async () => {
     if (busy) return;
     setBusy(true);
@@ -65,7 +90,7 @@ export default function CloudPanel() {
     setStatus("");
     try {
       const adapter = createStorageAdapter();
-      const transport = createSupabaseTransport({ url: url.trim(), anonKey: anonKey.trim() });
+      const transport = createSupabaseTransport({ url: url.trim(), anonKey: anonKey.trim() }, token);
       const outcome = await runSync(adapter, transport, baseHashes);
       persistBase(outcome.baseHashes);
       setConflicts(outcome.conflicts);
@@ -85,7 +110,7 @@ export default function CloudPanel() {
     setError("");
     try {
       const adapter = createStorageAdapter();
-      const transport = createSupabaseTransport({ url: url.trim(), anonKey: anonKey.trim() });
+      const transport = createSupabaseTransport({ url: url.trim(), anonKey: anonKey.trim() }, token);
       const nextBase = await resolveConflict(adapter, transport, conflict, choice, baseHashes);
       persistBase(nextBase);
       setConflicts((list) => list.filter((c) => c.key !== conflict.key));
@@ -116,10 +141,31 @@ export default function CloudPanel() {
         (tombstones); conflicts always ask you.
       </p>
 
-      <button className={busy ? "ai-generate is-busy" : "ai-generate"} disabled={!configured || busy} onClick={() => void syncNow()}>
+      <div className="c-auth">
+        <strong>{token ? "Signed in" : "Sign in to sync"}</strong>
+        {!token ? (
+          <>
+            <label>Email
+              <input type="email" value={email} placeholder="you@example.com" onChange={(e) => setEmail(e.target.value)} />
+            </label>
+            <label>Password
+              <input type="password" value={password} placeholder="••••••••" onChange={(e) => setPassword(e.target.value)} />
+            </label>
+            <button disabled={!configured || busy || !email.trim() || !password} onClick={() => void signIn()}>Sign in</button>
+          </>
+        ) : (
+          <>
+            <small>Access token stored locally. Rows are scoped to your account (RLS).</small>
+            <button onClick={signOut}>Sign out</button>
+          </>
+        )}
+      </div>
+
+      <button className={busy ? "ai-generate is-busy" : "ai-generate"} disabled={!configured || !token || busy} onClick={() => void syncNow()}>
         {busy ? "Syncing…" : "Sync now"}
       </button>
-      {!configured && <p className="c-note">Save a project URL and anon key to enable sync.</p>}
+      {!configured && <p className="c-note">Save a project URL and anon key to enable sign-in/sync.</p>}
+      {configured && !token && <p className="c-note">Sign in with a Supabase account before syncing.</p>}
       {status && <p className="c-status">{status}</p>}
       {error && (
         <div className="ai-error">

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { connectorAnchor, connectorLineBounds, normalizeConnectorSide, resizeElement, rotatedBounds, screenToWorld, toScreenRect, unionBounds, worldToScreen } from "./geometry";
+import { connectorAnchor, connectorLineBounds, normalizeConnectorSide, resizeElement, rotatedBounds, screenToWorld, toScreenRect, unionBounds, visibleElements, worldToScreen } from "./geometry";
 import type { CanvasElement } from "./types";
 
 const viewport = { x: 120, y: -40, zoom: 1.6 };
@@ -136,6 +136,19 @@ describe("toScreenRect", () => {
       width: 200 * 1.6,
       height: 80 * 1.6,
     });
+  });
+});
+
+describe("visibleElements (viewport culling)", () => {
+  it("keeps elements in view plus margin and drops far-away ones", () => {
+    const inView = makeEl({ id: "in", x: 100, y: 100 });
+    const near = makeEl({ id: "near", x: 900, y: 100 });
+    const far = makeEl({ id: "far", x: 5000, y: 5000 });
+    const vp = { x: 0, y: 0, zoom: 1 };
+    const ids = visibleElements([inView, near, far], vp, { width: 800, height: 600 }, 200).map((e) => e.id);
+    expect(ids).toContain("in");
+    expect(ids).toContain("near");
+    expect(ids).not.toContain("far");
   });
 });
 

@@ -430,15 +430,27 @@ Notes:
 
 - Identity editing supports the implemented fields; logo refs accept uploaded image assets (stored via `asset_store`) or manual paths/URLs, with thumbnails for local image files. Richer branding metadata may be extended later.
 - Brief/blueprint sections are created with empty content; full content authoring is manual (per-section regeneration is AI-assisted, and "Fill empty" bulk-generates all empty sections).
-- Cloud sync has no per-user accounts: everyone sharing a Supabase project sees the same dataset (scope access with RLS/auth policies). Project identity records carry `updatedAt = 0` (identity has no timestamp column), so identity conflicts are hash-driven only. The transport is verified live against a local Postgres + PostgREST stack with `supabase/schema.sql` applied; using a hosted Supabase project still needs its URL + anon key entered in the Cloud panel (schema already provided).
+- Cloud sync supports per-user accounts: sign in with email/password in the Cloud panel; rows are scoped by `auth.uid()` via RLS policies in `supabase/schema.sql`, and the access token is sent as the bearer credential (anon key only for apikey). The transport is verified live against a local Postgres + PostgREST stack using `supabase/schema-local.sql` (no auth.uid() available there). A hosted Supabase project still needs to be created by the user (account + email verification) — no browser session with a Supabase login was available to automate it.
 - Images are downscaled in Rust on store (longest edge capped at 2048px, re-encoded as PNG/JPEG/WebP); formats the `image` crate cannot decode are stored as-is.
-- PNG/PDF export renders board content as SVG→canvas; exact CSS appearance (e.g. texture) is approximated, and images added before Phase 3 without `assetPath` appear as placeholders.
-- Large-board data operations are profiled (see `perf.test.ts`: all core ops well under 10ms at 1500 elements), but DOM rendering of thousands of element nodes remains the practical ceiling (mitigated by memoized element rows); no Canvas2D/WebGL renderer yet.
-- TS ↔ Rust domain types are mirrored manually (no codegen yet).
-- The former `postcss.config.js` workaround was removed: its root cause was a UTF-8 BOM in the root `package.json` breaking Vite's PostCSS config search; the BOM was stripped and builds pass without the file. Keep `package.json` files BOM-free.
-- No logging framework yet; a single startup `eprintln!` reports the DB path.
+- PNG/PDF export renders board content as SVG→canvas; exact CSS appearance (e.g. texture) is approximated. Legacy images without `assetPath` are now embedded from inline `data:` URIs or fetched/inlined from URLs (falling back to a live href if CORS blocks).
+- Large-board data operations are profiled (all core ops <10ms at 1500 elements), and rendering now culls off-screen elements/connectors to the viewport (+margin) via `visibleElements`, so DOM node count scales with the visible area rather than total board size. No Canvas2D/WebGL renderer yet.
+- TS ↔ Rust DTOs are generated from `src-tauri/src/models.rs` by `scripts/generate-types.mjs` (`npm run types:generate`) into `apps/web/src/lib/generated-types.ts`; feature API modules re-export the generated interfaces. Input-only DTOs with optional serde fields (e.g. `NewProjectInput.description`) remain hand-written.
+- Structured logging writes timestamped levels to `%APPDATA%\com.minerva\minerva.log` (capped at 2 MiB, trimmed on init) via `logger.rs`; the `log_tail` command exposes recent lines to the UI. AI requests and cloud config saves are logged.
+- The browser tool in this environment can reach the public Supabase marketing site but had no logged-in session, so hosted project creation remains a user action. The in-app browser also cannot drive the Tauri desktop window (separate process); UI verification was done via screenshots supplied by the user.
 
 ## 13. Next steps
 
-1. Point cloud sync at a hosted Supabase project (apply `supabase/schema.sql` once, set URL + anon key in the Cloud panel) — the transport is already verified against a local Postgres + PostgREST stack.
+1. Create a hosted Supabase project (user account + email verification), run `supabase/schema.sql` in its SQL editor, then enter the project URL + anon key and sign in with an email/password account in MINERVA's Cloud panel — the transport is already verified against a local Postgres + PostgREST stack.
 2. Update this document after each milestone.
+
+### Final polish pass (all remaining optional items)
+
+- **Structured logging** (`logger.rs`, `log_commands.rs`): timestamped levels (DEBUG/INFO/WARN/ERROR) appended to `{app_data}/minerva.log` (2 MiB cap, trimmed on init), `log_tail` command for the last N lines, startup + AI + cloud events logged. 2 Rust tests (ISO-like timestamps, write/tail).
+- **Identity timestamp**: migration `006_identity_timestamp.sql` adds `updated_at` to `project_identity`; `identity_set` stamps it, reads backfill legacy rows, and cloud sync now uses the real timestamp instead of 0.
+- **Per-user cloud auth + RLS**: `supabase/schema.sql` now scopes every sync table to `auth.uid()` with four RLS policies per table (no permissive anon access); `supabase/schema-local.sql` keeps a permissive mirror for the credential-free local verification stack. Cloud panel gained Supabase email/password sign-in (`cloudSignIn` via `/auth/v1/token`), token storage, sign-out, and sync gated on sign-in; the transport sends the access token as bearer (apikey stays the anon key).
+- **TS↔Rust codegen**: `scripts/generate-types.mjs` parses Rust structs (serde renames, Option/Vec/nested DTOs) into `apps/web/src/lib/generated-types.ts`; `npm run types:generate`. API modules now re-export generated types; input-only DTOs with optional fields stay hand-written.
+- **Higher-fidelity export**: SVG export embeds legacy images from inline `data:` URIs, or fetches/inlines remote URLs with a live-href fallback on CORS failure (new test).
+- **Viewport culling**: `visibleElements()` filters elements and connectors to the viewport (+200px margin) each render, with `ResizeObserver`-tracked surface size; connectors keep the full element map for endpoint anchoring. New culling test.
+- **Verification**: frontend build passed; 67 Vitest tests passed (2 live tests re-verified against the rebuilt local Postgres + PostgREST stack); Rust `cargo test` passed (12 tests).
+
+---

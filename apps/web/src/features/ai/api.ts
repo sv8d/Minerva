@@ -1,34 +1,10 @@
 import { invoke } from "../../lib/api";
+import type { AcceptedDecisionDto, AiResponseDto, AiSettingsDto, AiSuggestionDto as GenAiSuggestionDto } from "../../lib/generated-types";
 
-export interface AiSettingsDto {
-  provider: string;
-  baseUrl: string;
-  model: string;
-}
-
-export interface AiResponseDto {
-  content: string;
-  usageTokens: number | null;
-}
+export type { AcceptedDecisionDto, AiResponseDto, AiSettingsDto } from "../../lib/generated-types";
 
 export type SuggestionStatus = "pending" | "accepted" | "rejected" | "modified" | "saved";
-
-export interface AiSuggestionDto {
-  id: string;
-  projectId: string;
-  kind: string;
-  payload: string;
-  status: SuggestionStatus;
-  createdAt: number;
-}
-
-export interface AcceptedDecisionDto {
-  id: string;
-  projectId: string;
-  kind: string;
-  payload: string;
-  createdAt: number;
-}
+export interface AiSuggestionDto extends Omit<GenAiSuggestionDto, "status"> { status: SuggestionStatus; }
 
 export async function aiSettingsGet(): Promise<AiSettingsDto> {
   return invoke("ai_settings_get");

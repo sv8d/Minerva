@@ -124,6 +124,29 @@ describe("Supabase transport over HTTP (fake PostgREST)", () => {
     expect(rows.some((r) => r.id === "hp2")).toBe(false);
   });
 
+  it("uses a signed-in user's access token as the bearer credential", async () => {
+    const transport = createSupabaseTransport(
+      { url: baseUrl, anonKey: EXPECTED_KEY },
+      "user-access-token"
+    );
+    const record = recordFrom("projects", "auth1", "auth1", makeProject("auth1", "Auth", 10), 10);
+    let seenBearer = "";
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = async (input, init) => {
+      const headers = new Headers(init?.headers);
+      seenBearer = headers.get("Authorization") ?? "";
+      // Forward while keeping apikey check intact.
+      return origFetch(input, init);
+    };
+    try {
+      await transport.upsertRecords([record]);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+    expect(seenBearer).toBe("Bearer user-access-token");
+    expect(transport).toBeDefined();
+  });
+
   it("surfaces HTTP errors with status", async () => {
     const transport = createSupabaseTransport({ url: baseUrl, anonKey: "wrong-key" });
     await expect(transport.fetchTable("projects")).rejects.toThrow(/401/);

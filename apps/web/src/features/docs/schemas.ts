@@ -23,6 +23,7 @@ export const identitySchema = z.object({
   typography: typographySchema,
   logoRefs: z.array(z.string()),
   visualDirection: z.string(),
+  updatedAt: z.number().optional(),
 });
 
 export const docSectionSchema = z.object({

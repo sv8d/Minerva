@@ -37,7 +37,7 @@ function makeElement(id: string, boardId: string, updatedAt: number): ElementDto
 
 const identity: ProjectIdentityDto = {
   name: "Aurora", tagline: "Plan", description: null, personality: "Warm",
-  palette: [], logoRefs: [], visualDirection: "",
+  palette: [], logoRefs: [], visualDirection: "", updatedAt: 0,
   typography: { headingFont: "", bodyFont: "", personality: "", usage: "", rationale: "" },
 };
 

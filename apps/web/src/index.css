@@ -658,6 +658,10 @@ body {
 .c-conflicts { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
 .c-conflict { display: flex; flex-direction: column; gap: 4px; padding: 8px; border: 1px solid var(--color-line); border-radius: 8px; background: #fffbeb; }
 .c-conflict small { color: var(--color-muted); word-break: break-all; }
+.c-auth { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--color-line); border-radius: 8px; background: #fcfbfa; }
+.c-auth label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--color-muted); }
+.c-auth input { padding: 5px 6px; border: 1px solid var(--color-line); border-radius: 5px; font: inherit; font-size: 12px; }
+.c-auth button { border: 1px solid var(--color-line); background: white; border-radius: 6px; padding: 6px 8px; font-size: 12px; cursor: pointer; }
 
 /* ---------- Post-Phase-6: inspiration library ---------- */
 .lib-panel { display: flex; flex-direction: column; gap: 10px; }

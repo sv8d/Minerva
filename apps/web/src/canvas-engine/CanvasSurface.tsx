@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useRef, useState, type DragEvent, type Mo
 import { convertFileSrc } from "@tauri-apps/api/core";
 import ConnectorLayer from "./ConnectorLayer";
 import ElementView from "./ElementView";
-import { screenToWorld, unionBoundsOf, rotatedBounds, connectorLineBounds, toScreenRect, rectsIntersect, resizeElement } from "./geometry";
+import { screenToWorld, unionBoundsOf, rotatedBounds, connectorLineBounds, toScreenRect, rectsIntersect, resizeElement, visibleElements } from "./geometry";
 import { useCanvas } from "./store";
 import type { Appearance, Bounds, CanvasElement, Point } from "./types";
 import { assetStore } from "../lib/api";
@@ -79,6 +79,7 @@ export default function CanvasSurface() {
   const interaction = useRef<Interaction>({ kind: "none" });
   const spaceDown = useRef(false);
   const [marquee, setMarquee] = useState<Bounds | null>(null);
+  const [viewportSize, setViewportSize] = useState({ width: 1600, height: 900 });
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
 
   const {
@@ -104,6 +105,16 @@ export default function CanvasSurface() {
 
   const editingRef = useRef<string | null>(null);
   useEffect(() => { editingRef.current = editingId; }, [editingId]);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const measure = () => setViewportSize({ width: el.clientWidth, height: el.clientHeight });
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -341,6 +352,7 @@ export default function CanvasSurface() {
     return () => window.removeEventListener("paste", onPaste);
   }, [viewport, editingId, addElementOfType]);
 
+  const renderElements = visibleElements(elements, viewport, viewportSize);
   const selected = selection.length === 1 ? elements.find((e) => e.id === selection[0]) : undefined;
   const selBounds = unionBoundsOf(
     elements.filter((e) => selection.includes(e.id)),
@@ -371,12 +383,13 @@ export default function CanvasSurface() {
         }}
       >
         <ConnectorLayer
-          elements={elements}
+          elements={renderElements}
+          allElements={elements}
           selection={selection}
           appearance={appearance}
           onSelect={(id, additive) => select([id], additive)}
         />
-        {elements.map((el) => (
+        {renderElements.map((el) => (
           <ElementRow
             key={el.id}
             el={el}

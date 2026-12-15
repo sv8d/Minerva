@@ -1,17 +1,9 @@
 import { invoke } from "../../lib/api";
+import type { LibraryItemDto as GenLibraryItemDto } from "../../lib/generated-types";
 
 export type LibraryKind = "image" | "link" | "note";
-
-export interface LibraryItemDto {
-  id: string;
-  projectId: string | null;
-  kind: LibraryKind;
-  title: string;
-  url: string | null;
-  assetPath: string | null;
-  tags: string;
-  createdAt: number;
-}
+export interface LibraryItemDto extends Omit<GenLibraryItemDto, "kind"> { kind: LibraryKind; }
+export type { LibraryItemDto as GeneratedLibraryItemDto } from "../../lib/generated-types";
 
 export async function libraryList(projectId: string | null): Promise<LibraryItemDto[]> {
   return invoke("library_list", { projectId });

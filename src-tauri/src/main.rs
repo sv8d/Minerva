@@ -1,13 +1,14 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use minerva::{ai::*, canvas::*, commands::*, cloud::*, docs::*, library::*, AppState};
+use minerva::{ai::*, canvas::*, commands::*, cloud::*, docs::*, library::*, log_commands::*, logger::Level, AppState};
 use tauri::Manager;
 
 fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let data_dir = app.path().app_data_dir()?;
     std::fs::create_dir_all(&data_dir)?;
     let db_path = data_dir.join("minerva.db");
-    eprintln!("MINERVA database: {:?}", db_path);
+    let logger = std::sync::Arc::new(minerva::logger::Logger::init(&data_dir)?);
+    logger.log(Level::Info, &format!("Database: {}", db_path.display()));
 
     let rt = tokio::runtime::Runtime::new()?;
     let options = sqlx::sqlite::SqliteConnectOptions::new()
@@ -17,7 +18,8 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let migrator = sqlx::migrate!("./migrations");
     rt.block_on(migrator.run(&db))?;
 
-    app.manage(AppState::new(db));
+    logger.log(Level::Info, "Migrations complete");
+    app.manage(AppState::new(db, logger));
     Ok(())
 }
 
@@ -67,7 +69,8 @@ fn main() {
             cloud_config_set,
             library_list,
             library_add,
-            library_delete
+            library_delete,
+            log_tail
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
