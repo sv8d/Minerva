@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Cloud, RefreshCw, Save } from "lucide-react";
+import { isTauriEnvironment } from "../storage/types";
 import { createStorageAdapter } from "../storage";
-import { cloudConfigGet, cloudConfigSet, cloudSignIn, cloudSignOut, cloudTokenGet, hasCloudConfig, type CloudConfigDto } from "./api";
+import { cloudConfigGet, cloudConfigSet, cloudRefresh, cloudSessionGet, cloudSessionSet, cloudSignIn, cloudSignInDesktop, cloudSignOut, cloudTokenGet, hasCloudConfig, type CloudConfigDto } from "./api";
 import {
   createSupabaseTransport,
   loadBaseHashes,
@@ -43,7 +44,8 @@ export default function CloudPanel() {
           setConfigured(hasCloudConfig(config));
         }
         setBaseHashes(loadBaseHashes());
-        setToken(cloudTokenGet());
+        const session = await cloudSessionGet();
+        setToken(session?.accessToken ?? cloudTokenGet());
       } catch (e) {
         setError(e instanceof Error ? e.message : String(e));
       }
@@ -66,7 +68,13 @@ export default function CloudPanel() {
     setBusy(true);
     setError("");
     try {
-      const value = await cloudSignIn(url.trim(), anonKey.trim(), email.trim(), password);
+      let value: string;
+      if (isTauriEnvironment()) {
+        const session = await cloudSignInDesktop(email.trim(), password);
+        value = session.accessToken;
+      } else {
+        value = await cloudSignIn(url.trim(), anonKey.trim(), email.trim(), password);
+      }
       setToken(value);
       setPassword("");
       setStatus("Signed in. Sync is now scoped to your account.");
@@ -79,6 +87,7 @@ export default function CloudPanel() {
 
   const signOut = () => {
     cloudSignOut();
+    if (isTauriEnvironment()) void cloudSessionSet({ accessToken: "", refreshToken: "", expiresAt: 0 });
     setToken(null);
     setStatus("Signed out.");
   };
@@ -90,7 +99,9 @@ export default function CloudPanel() {
     setStatus("");
     try {
       const adapter = createStorageAdapter();
-      const transport = createSupabaseTransport({ url: url.trim(), anonKey: anonKey.trim() }, token);
+      const freshToken = (await cloudRefresh()) || token;
+      if (freshToken && freshToken !== token) setToken(freshToken);
+      const transport = createSupabaseTransport({ url: url.trim(), anonKey: anonKey.trim() }, freshToken);
       const outcome = await runSync(adapter, transport, baseHashes);
       persistBase(outcome.baseHashes);
       setConflicts(outcome.conflicts);
@@ -110,7 +121,8 @@ export default function CloudPanel() {
     setError("");
     try {
       const adapter = createStorageAdapter();
-      const transport = createSupabaseTransport({ url: url.trim(), anonKey: anonKey.trim() }, token);
+      const freshToken = (await cloudRefresh()) || token;
+      const transport = createSupabaseTransport({ url: url.trim(), anonKey: anonKey.trim() }, freshToken);
       const nextBase = await resolveConflict(adapter, transport, conflict, choice, baseHashes);
       persistBase(nextBase);
       setConflicts((list) => list.filter((c) => c.key !== conflict.key));

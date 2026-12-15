@@ -436,11 +436,20 @@ Notes:
 - Large-board data operations are profiled (all core ops <10ms at 1500 elements), and rendering now culls off-screen elements/connectors to the viewport (+margin) via `visibleElements`, so DOM node count scales with the visible area rather than total board size. No Canvas2D/WebGL renderer yet.
 - TS ↔ Rust DTOs are generated from `src-tauri/src/models.rs` by `scripts/generate-types.mjs` (`npm run types:generate`) into `apps/web/src/lib/generated-types.ts`; feature API modules re-export the generated interfaces. Input-only DTOs with optional serde fields (e.g. `NewProjectInput.description`) remain hand-written.
 - Structured logging writes timestamped levels to `%APPDATA%\com.minerva\minerva.log` (capped at 2 MiB, trimmed on init) via `logger.rs`; the `log_tail` command exposes recent lines to the UI. AI requests and cloud config saves are logged.
-- The browser tool in this environment can reach the public Supabase marketing site but had no logged-in session, so hosted project creation remains a user action. The in-app browser also cannot drive the Tauri desktop window (separate process); UI verification was done via screenshots supplied by the user.
+- The in-app browser can reach Supabase but could not drive the Tauri desktop window (separate process); UI verification was done via screenshots supplied by the user. The hosted project was created and configured through the logged-in Supabase dashboard in the in-app browser.
+
+### Hosted Supabase setup (completed via the logged-in browser session)
+
+- Organization "MINERVA" (Free), project "MINERVA Cloud" (`jtslczkfckjitvxjcvzp`, region eu-west-1) created in the user's Supabase account.
+- `supabase/schema.sql` applied in the SQL Editor; first attempt revealed missing grants (`42501 permission denied for table projects`) — fixed by adding `grant usage on schema public to authenticated` and per-table `grant select, insert, update, delete ... to authenticated` to the schema, then re-applied.
+- Auth user `minerva@minerva.app` created (auto-confirmed) in Supabase Auth; app config (`cloud`) and session (`cloud_session`: access + refresh tokens) seeded in `%APPDATA%\com.minerva\minerva.db`.
+- Rust commands `cloud_session_get/set`, `cloud_sign_in`, `cloud_refresh` persist and refresh the Supabase session; the Cloud panel restores the session on mount and refreshes before each sync/resolve.
+- Live verification against hosted Supabase: upsert 201, select 200 (`user_id = 40eed224-…`), delete 204, and anon-only select 401 (RLS enforced).
+- Verification: frontend build passed; 67 Vitest tests passed; Rust `cargo test` passed (12 tests).
 
 ## 13. Next steps
 
-1. Create a hosted Supabase project (user account + email verification), run `supabase/schema.sql` in its SQL editor, then enter the project URL + anon key and sign in with an email/password account in MINERVA's Cloud panel — the transport is already verified against a local Postgres + PostgREST stack.
+1. Cloud is now **live**: project `jtslczkfckjitvxjcvzp` (`https://jtslczkfckjitvxjcvzp.supabase.co`, organization MINERVA) with `supabase/schema.sql` applied, auth user `minerva@minerva.app` created, and URL/anon key/session seeded into the app's local settings. Verified: authenticated upsert/select/delete round-trip works with `user_id` scoped by RLS; anon requests are denied (401). Access tokens refresh automatically via `cloud_refresh` (stored access + refresh tokens in settings).
 2. Update this document after each milestone.
 
 ### Final polish pass (all remaining optional items)

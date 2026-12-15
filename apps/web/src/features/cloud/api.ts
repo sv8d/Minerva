@@ -1,8 +1,27 @@
 import { invoke } from "../../lib/api";
 import { isTauriEnvironment } from "../storage/types";
-import type { CloudConfigDto } from "../../lib/generated-types";
+import type { CloudConfigDto, CloudSessionDto } from "../../lib/generated-types";
 
-export type { CloudConfigDto } from "../../lib/generated-types";
+export type { CloudConfigDto, CloudSessionDto } from "../../lib/generated-types";
+
+export async function cloudSessionGet(): Promise<CloudSessionDto | null> {
+  if (!isTauriEnvironment()) return null;
+  return invoke("cloud_session_get");
+}
+
+export async function cloudSessionSet(session: CloudSessionDto): Promise<void> {
+  if (!isTauriEnvironment()) return;
+  return invoke("cloud_session_set", { session });
+}
+
+export async function cloudSignInDesktop(email: string, password: string): Promise<CloudSessionDto> {
+  return invoke("cloud_sign_in", { email, password });
+}
+
+export async function cloudRefresh(): Promise<string | null> {
+  if (!isTauriEnvironment()) return null;
+  return invoke("cloud_refresh");
+}
 
 const TOKEN_KEY = "minerva.cloud.token.v1";
 

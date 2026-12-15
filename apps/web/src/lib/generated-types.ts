@@ -94,6 +94,12 @@ export interface ProjectIdentityDto {
   updatedAt: number;
 }
 
+export interface CloudSessionDto {
+  accessToken: string;
+  refreshToken: string;
+  expiresAt: number;
+}
+
 export interface CloudConfigDto {
   url: string;
   anonKey: string;

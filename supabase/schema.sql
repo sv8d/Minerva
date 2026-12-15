@@ -60,10 +60,12 @@ alter table project_identity enable row level security;
 alter table docs enable row level security;
 
 -- One policy per operation per table, scoped to auth.uid().
+grant usage on schema public to authenticated;
 do $$
 declare t text;
 begin
   foreach t in array array['projects','boards','elements','project_identity','docs'] loop
+    execute format('grant select, insert, update, delete on %I to authenticated', t);
     execute format('drop policy if exists minerva_select on %I', t);
     execute format('drop policy if exists minerva_insert on %I', t);
     execute format('drop policy if exists minerva_update on %I', t);
