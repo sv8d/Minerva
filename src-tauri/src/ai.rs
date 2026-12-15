@@ -76,6 +76,7 @@ pub async fn ai_request(
     let model = if settings.model.is_empty() {
         match provider.as_str() {
             "anthropic" => "claude-sonnet-4-20250514".to_string(),
+            "groq" => "llama-3.3-70b-versatile".to_string(),
             _ => "gpt-4o-mini".to_string(),
         }
     } else {
@@ -125,7 +126,10 @@ pub async fn ai_request(
         (content, usage)
     } else {
         let base = if settings.base_url.is_empty() {
-            "https://api.openai.com/v1".to_string()
+            match provider.as_str() {
+                "groq" => "https://api.groq.com/openai/v1".to_string(),
+                _ => "https://api.openai.com/v1".to_string(),
+            }
         } else {
             settings.base_url.trim_end_matches('/').to_string()
         };

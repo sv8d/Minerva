@@ -36,6 +36,16 @@ interface Current {
 
 const kinds = Object.keys(TASKS) as SuggestionKind[];
 
+const PROVIDER_DEFAULTS: Record<string, { baseUrl: string; model: string; keyHint: string }> = {
+  openai: { baseUrl: "", model: "", keyHint: "sk-…" },
+  groq: { baseUrl: "https://api.groq.com/openai/v1", model: "llama-3.3-70b-versatile", keyHint: "gsk_…" },
+  anthropic: { baseUrl: "", model: "", keyHint: "sk-ant-…" },
+};
+
+function providerDefaults(provider: string) {
+  return PROVIDER_DEFAULTS[provider] ?? PROVIDER_DEFAULTS.openai;
+}
+
 function asArray(value: unknown): unknown[] {
   return Array.isArray(value) ? value : [];
 }
@@ -196,6 +206,10 @@ export default function AIPanel({ projectId, onClose }: Props) {
     })();
   }, [projectId]);
 
+  useEffect(() => {
+    void aiKeyHas(draft.provider).then(setHasKey);
+  }, [draft.provider]);
+
   const project = projects.find((p) => p.id === projectId);
 
   const directionsOfValue = (value: unknown): DirectionItem[] =>
@@ -325,22 +339,27 @@ export default function AIPanel({ projectId, onClose }: Props) {
         <label>Provider
           <select
             value={draft.provider}
-            onChange={(e) => setDraft({ ...draft, provider: e.target.value })}
+            onChange={(e) => {
+              const provider = e.target.value;
+              const defaults = providerDefaults(provider);
+              setDraft({ ...draft, provider, baseUrl: defaults.baseUrl, model: defaults.model });
+            }}
           >
             <option value="openai">OpenAI-compatible</option>
+            <option value="groq">Groq</option>
             <option value="anthropic">Anthropic-compatible</option>
           </select>
         </label>
         <label>Base URL (optional)
-          <input value={draft.baseUrl} placeholder="https://api.openai.com/v1"
+          <input value={draft.baseUrl} placeholder={providerDefaults(draft.provider).baseUrl || "https://api.openai.com/v1"}
             onChange={(e) => setDraft({ ...draft, baseUrl: e.target.value })} />
         </label>
         <label>Model (optional)
-          <input value={draft.model} placeholder="gpt-4o-mini"
+          <input value={draft.model} placeholder={providerDefaults(draft.provider).model || "gpt-4o-mini"}
             onChange={(e) => setDraft({ ...draft, model: e.target.value })} />
         </label>
         <label>API key {hasKey && <span className="ai-key-set">stored</span>}
-          <input type="password" value={keyInput} placeholder="sk-…"
+          <input type="password" value={keyInput} placeholder={providerDefaults(draft.provider).keyHint}
             onChange={(e) => setKeyInput(e.target.value)} />
         </label>
         <button onClick={() => void saveSettings()}>Save settings</button>
