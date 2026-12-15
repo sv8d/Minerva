@@ -1,4 +1,5 @@
 import type { MouseEvent, ReactNode } from "react";
+import ImageView from "./ImageView";
 import type { Appearance, CanvasElement } from "./types";
 
 interface Props {
@@ -84,7 +85,7 @@ export default function ElementView({ element, appearance, editing, onUpdate, on
       body = (
         <div className="m-image-card">
           {src ? (
-            <img src={src} alt={asString(d.caption, "Image reference")} draggable={false} />
+            <ImageView src={src} assetPath={asString(d.assetPath)} alt={asString(d.caption, "Image reference")} />
           ) : (
             <div className="m-image-empty">Drop an image</div>
           )}

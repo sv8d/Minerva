@@ -13,7 +13,7 @@
     "security": {
       "assetProtocol": {
         "enable": true,
-        "scope": ["$APPDATA/com.minerva/assets/*"]
+        "scope": ["$APPDATA/com.minerva/assets/**"]
       },
       "capabilities": ["default"]
     },
